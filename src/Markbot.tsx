@@ -1423,32 +1423,22 @@ export default function Markbot() {
   }, [breakpoint]);
 
   /**
-   * Esc switches modes — and only that. It used to also close an open
-   * breakpoint preview, but that meant Esc-ing out of a note left inside the
-   * Phone preview silently threw the preview away too, one keystroke doing
-   * two unrelated things. Closing the preview is what its own × is for.
-   *
-   * With a popover open it closes that first and leaves the mode alone. One
-   * rule, and it protects a half-typed note — Esc is reflex for "get this panel
-   * off my screen", and if that also flipped the mode the note would be gone.
-   * A second press then switches, which is what a reflexive double-Esc expects
-   * anyway.
+   * Esc switches between Annotate and View — and does nothing else. It doesn't
+   * close the note panel, the notes list or a preview first, and it isn't
+   * passed on to the page: it's registered in the capture phase and stopped,
+   * so a page that closes its own modals or menus on Esc doesn't also react to
+   * a keystroke that was meant for Markbot. Closing things is what their own
+   * buttons are for.
    */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      if (focusedEl || focusedRegion) {
-        handleCancel();
-        return;
-      }
-      if (notesOpen) {
-        setNotesOpen(false);
-        return;
-      }
+      if (e.key !== "Escape" || e.repeat) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
       setModeSafely(mode === "view" ? "annotate" : "view");
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   });
 
   /**

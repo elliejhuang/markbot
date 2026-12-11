@@ -26,7 +26,7 @@ separately deletable. Type sliders (font-size, weight, letter-spacing,
 line-height) preview a change live on the real element, and appear only when the
 element has direct text of its own.
 
-`Esc` switches modes. With a preview or a note panel open it closes that first.
+`Esc` switches between Annotate and View, and does nothing else: it never closes a panel or preview, and the page doesn't see it.
 
 **Copy brief** exports everything as Markdown, grouped by page:
 
