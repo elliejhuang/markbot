@@ -459,6 +459,18 @@
   animation: markbot-popover-in 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
+/* Draggable from any bare part of the panel (see startPopDrag). Controls keep
+   their own cursors. */
+.markbot__popover {
+  cursor: grab;
+}
+
+.markbot__popover.is-moving,
+.markbot__popover.is-moving * {
+  cursor: grabbing;
+  user-select: none;
+}
+
 /* Materialize, don't just fade — a small scale-in reads as the panel
    arriving from the thing that opened it (the picked element, a marker, a
    tray item), which is where it's anchored either way. */

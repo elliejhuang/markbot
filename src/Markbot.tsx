@@ -51,6 +51,7 @@ const DOCK_BELOW_PX = 640;
 
 const RESET_MS = 1500;
 const BAR_POS_KEY = "markbot:barpos";
+const POP_POS_KEY = "markbot:popos";
 
 /**
  * Type only. The layout sliders (padding, gap, margin) came out: a single
@@ -997,6 +998,93 @@ export default function Markbot() {
       // A malformed or blocked store just means the bar opens where it always did.
     }
   }, []);
+
+  // ---- Movable note panel ------------------------------------------------
+  // The panel opens under the picked element, which is exactly where it can
+  // cover the thing you are writing about. Press and drag it from anywhere that
+  // isn't a control (text field, button, slider, link) and it follows. The spot
+  // is remembered, so the next panel opens there too rather than back on top of
+  // the next element; double-click a bare part of the panel to return to
+  // opening under the element.
+  const POP_W = 280;
+  const POP_MARGIN = 8;
+  const [popPos, setPopPos] = useState<{ left: number; top: number } | null>(null);
+
+  const clampPop = (left: number, top: number) => ({
+    left: Math.min(Math.max(left, POP_MARGIN), Math.max(POP_MARGIN, window.innerWidth - POP_W - POP_MARGIN)),
+    // Only the handle has to stay reachable, not the whole panel.
+    top: Math.min(Math.max(top, POP_MARGIN), Math.max(POP_MARGIN, window.innerHeight - 60)),
+  });
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(POP_POS_KEY);
+      if (raw) {
+        const saved = JSON.parse(raw);
+        if (typeof saved.left === "number" && typeof saved.top === "number") {
+          setPopPos(clampPop(saved.left, saved.top));
+        }
+      }
+    } catch {
+      // Unreadable store: the panel just opens under the element.
+    }
+  }, []);
+
+  /** Anything you can type in, press, or drag a value on keeps its own behavior. */
+  const isPopControl = (t: EventTarget | null) =>
+    t instanceof Element &&
+    !!t.closest('textarea, input, select, button, a, label, video, img, [contenteditable="true"]');
+
+  const startPopDrag = (event: ReactPointerEvent<HTMLElement>) => {
+    if (event.button !== 0 || isPopControl(event.target)) return;
+    if (window.innerWidth <= DOCK_BELOW_PX) return; // docked on phones, can't move
+    const panel = event.currentTarget;
+    const rect = panel.getBoundingClientRect();
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const dx = startX - rect.left;
+    const dy = startY - rect.top;
+    let moving = false;
+
+    const resolve = (e: PointerEvent) => clampPop(e.clientX - dx, e.clientY - dy);
+    const move = (e: PointerEvent) => {
+      // A press that barely moves is a click, not a drag: leave it alone.
+      if (!moving) {
+        if (Math.hypot(e.clientX - startX, e.clientY - startY) < 4) return;
+        moving = true;
+        panel.setPointerCapture(e.pointerId);
+        panel.classList.add("is-moving");
+      }
+      window.getSelection()?.removeAllRanges();
+      setPopPos(resolve(e));
+    };
+    const up = (e: PointerEvent) => {
+      panel.removeEventListener("pointermove", move);
+      panel.removeEventListener("pointerup", up);
+      panel.removeEventListener("pointercancel", up);
+      panel.classList.remove("is-moving");
+      if (!moving) return;
+      const pos = resolve(e);
+      setPopPos(pos);
+      try {
+        localStorage.setItem(POP_POS_KEY, JSON.stringify(pos));
+      } catch {
+        // Not remembering it is no reason to refuse the move.
+      }
+    };
+    panel.addEventListener("pointermove", move);
+    panel.addEventListener("pointerup", up);
+    panel.addEventListener("pointercancel", up);
+  };
+
+  const resetPopPos = () => {
+    setPopPos(null);
+    try {
+      localStorage.removeItem(POP_POS_KEY);
+    } catch {
+      // Nothing to clear.
+    }
+  };
 
   // ---- Segmented-control sliding indicator -------------------------------
   // The mode switch is a pill that glides under the active button rather
@@ -2401,6 +2489,10 @@ export default function Markbot() {
           />
           <div
             className={`markbot__popover${dropActive ? " is-dropping" : ""}`}
+            onPointerDown={startPopDrag}
+            onDoubleClick={(e) => {
+              if (!isPopControl(e.target)) resetPopPos();
+            }}
             onDragEnter={(e) => {
               if (hasFiles(e)) setDropActive(true);
             }}
@@ -2428,13 +2520,15 @@ export default function Markbot() {
             style={
               window.innerWidth <= DOCK_BELOW_PX
                 ? undefined
-                : {
-                    top: Math.min(focusedRect.bottom + 8, window.innerHeight - 380),
-                    left: Math.min(
-                      Math.max(focusedRect.left, 8),
-                      window.innerWidth - 316,
-                    ),
-                  }
+                : popPos
+                  ? clampPop(popPos.left, popPos.top)
+                  : {
+                      top: Math.min(focusedRect.bottom + 8, window.innerHeight - 380),
+                      left: Math.min(
+                        Math.max(focusedRect.left, 8),
+                        window.innerWidth - 316,
+                      ),
+                    }
             }
           >
             {existingNotes.length > 0 && (

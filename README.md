@@ -26,6 +26,11 @@ separately deletable. Type sliders (font-size, weight, letter-spacing,
 line-height) preview a change live on the real element, and appear only when the
 element has direct text of its own.
 
+The note panel opens under the element you picked. If it's covering what you're
+writing about, drag it from any bare part of the panel (not a field or button).
+It remembers where you left it, and double-clicking the panel puts it back under
+the element.
+
 `Esc` switches between Annotate and View, and does nothing else: it never closes a panel or preview, and the page doesn't see it.
 
 **Copy brief** exports everything as Markdown, grouped by page:
@@ -48,6 +53,33 @@ and stay "shared separately".
 
 ## Install
 
+### React component
+
+```sh
+npm i -D github:elliejhuang/markbot
+```
+
+```tsx
+import { Markbot } from "markbot";
+
+function App() {
+  return (
+    <>
+      <YourApp />
+      <Markbot />
+    </>
+  );
+}
+```
+
+Put it anywhere, ideally at the root. It renders nothing on the server and in
+production builds (`process.env.NODE_ENV === "production"`), so it is safe to
+leave in. It lives in your own React tree and uses your copy of React (18 or
+newer). Pass `enabled` to override the default, e.g. `<Markbot enabled={isStaging} />`.
+
+In Next.js it works in the App Router as-is (the file carries `"use client"`).
+For an Astro or other non-React page, use the script tag below instead.
+
 ### Script tag — any project, any framework
 
 ```html
@@ -68,19 +100,16 @@ javascript:(()=>{const s=document.createElement('script');s.src='https://cdn.jsd
 Save that as a bookmark. This is the only form that works against a deployed
 site, or on a phone, without a dev server.
 
-### As a dependency
-
-```sh
-npm i -D github:elliejhuang/markbot
-```
+### Self-mounting import — no React in your app
 
 ```js
-if (import.meta.env.DEV) import("markbot");
+if (import.meta.env.DEV) import("markbot/auto");
 ```
 
-Guard the import yourself — the package deliberately doesn't try to detect
-"development", because the bookmarklet's whole purpose is running somewhere that
-looks like production. Loading the file *is* the opt-in.
+`markbot/auto` is the script-tag build as a module: importing it mounts the
+overlay with its own bundled React. Guard the import yourself. It deliberately
+doesn't try to detect "development", because the bookmarklet's whole purpose is
+running somewhere that looks like production.
 
 Astro projects can't use a `client:` directive for this: a static import puts the
 whole thing in the production bundle even when the component never renders. Mount
@@ -88,7 +117,7 @@ it from a script instead, so the dead branch is eliminated at build time:
 
 ```astro
 <script>
-  if (import.meta.env.DEV) await import("markbot");
+  if (import.meta.env.DEV) await import("markbot/auto");
 </script>
 ```
 
@@ -97,6 +126,7 @@ it from a script instead, so the dead branch is eliminated at build time:
 Auto-mounting covers almost everything, but the entry also exports:
 
 ```ts
+// from "markbot/auto"
 mountMarkbot(): void      // no-op if already mounted
 unmountMarkbot(): void    // for a bookmarklet that toggles
 isMarkbotMounted(): boolean
@@ -116,13 +146,16 @@ a second toolbar over itself and could open a third iframe inside that.
 
 ```sh
 npm install
-npm run build     # → dist/markbot.js
+npm run build     # → dist/markbot.js (script tag) and dist/react.js (component)
 ```
 
-One IIFE, ~66kb gzipped, styles inlined. Single file on purpose: a bookmarklet
+`dist/markbot.js` is one IIFE, ~66kb gzipped, styles inlined. Single file on purpose: a bookmarklet
 has nowhere to put a sidecar stylesheet.
 
-`dist/markbot.js` is committed rather than gitignored, which is unusual for a
+`dist/react.js` is the component build: ESM, React left external, styles
+inlined and injected on mount.
+
+`dist/` is committed rather than gitignored, which is unusual for a
 library and deliberate here: two of the three install routes above fetch the
 built file straight from the repo, so a source-only repo would leave the
 bookmarklet with nothing to point at. Rebuild and commit it with any source
