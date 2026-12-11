@@ -1,4 +1,4 @@
-# DevStudio
+# Markbot
 
 A dev-only overlay for reviewing a page in place. Click anything to leave a note,
 check the layout at real device widths, then hand the whole thing to an AI coding
@@ -7,7 +7,7 @@ agent as Markdown.
 It exists because the loop between *noticing* something is wrong and *describing*
 it precisely enough to fix is where design feedback usually dies — screenshots
 lose the selector, and "the spacing under the heading looks off" loses which
-heading. DevStudio keeps the note attached to the element and exports both.
+heading. Markbot keeps the note attached to the element and exports both.
 
 ## Two modes
 
@@ -45,17 +45,17 @@ Paste that into Claude Code, Cursor, or whatever you use.
 
 ```html
 <!-- only in development -->
-<script src="/devstudio.js"></script>
+<script src="/markbot.js"></script>
 ```
 
-Copy `dist/devstudio.js` into your public/static directory. It self-mounts on
+Copy `dist/markbot.js` into your public/static directory. It self-mounts on
 load, injects its own styles, and needs nothing else. React is bundled in, so it
 doesn't care what your project is built with.
 
 ### Bookmarklet — any page, including ones you don't control
 
 ```js
-javascript:(()=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/elliejhuang/devstudio@main/dist/devstudio.js';document.head.appendChild(s)})()
+javascript:(()=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/elliejhuang/markbot@main/dist/markbot.js';document.head.appendChild(s)})()
 ```
 
 Save that as a bookmark. This is the only form that works against a deployed
@@ -64,11 +64,11 @@ site, or on a phone, without a dev server.
 ### As a dependency
 
 ```sh
-npm i -D github:elliejhuang/devstudio
+npm i -D github:elliejhuang/markbot
 ```
 
 ```js
-if (import.meta.env.DEV) import("devstudio");
+if (import.meta.env.DEV) import("markbot");
 ```
 
 Guard the import yourself — the package deliberately doesn't try to detect
@@ -81,7 +81,7 @@ it from a script instead, so the dead branch is eliminated at build time:
 
 ```astro
 <script>
-  if (import.meta.env.DEV) await import("devstudio");
+  if (import.meta.env.DEV) await import("markbot");
 </script>
 ```
 
@@ -90,14 +90,14 @@ it from a script instead, so the dead branch is eliminated at build time:
 Auto-mounting covers almost everything, but the entry also exports:
 
 ```ts
-mountDevStudio(): void      // no-op if already mounted
-unmountDevStudio(): void    // for a bookmarklet that toggles
-isDevStudioMounted(): boolean
+mountMarkbot(): void      // no-op if already mounted
+unmountMarkbot(): void    // for a bookmarklet that toggles
+isMarkbotMounted(): boolean
 ```
 
 ## Notes
 
-Annotations persist to `localStorage` under `devstudio:annotations`, so they
+Annotations persist to `localStorage` under `markbot:annotations`, so they
 survive reloads but are per-origin — notes taken on `localhost:4321` won't appear
 on a deployed URL.
 
@@ -109,13 +109,13 @@ a second toolbar over itself and could open a third iframe inside that.
 
 ```sh
 npm install
-npm run build     # → dist/devstudio.js
+npm run build     # → dist/markbot.js
 ```
 
 One IIFE, ~66kb gzipped, styles inlined. Single file on purpose: a bookmarklet
 has nowhere to put a sidecar stylesheet.
 
-`dist/devstudio.js` is committed rather than gitignored, which is unusual for a
+`dist/markbot.js` is committed rather than gitignored, which is unusual for a
 library and deliberate here: two of the three install routes above fetch the
 built file straight from the repo, so a source-only repo would leave the
 bookmarklet with nothing to point at. Rebuild and commit it with any source

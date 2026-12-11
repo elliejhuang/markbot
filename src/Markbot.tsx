@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 // Aliased: the picker's document-level handlers take the DOM MouseEvent, and an
 // unaliased import of React's synthetic one would quietly shadow it.
 import type {
@@ -13,7 +13,7 @@ import type {
  * it originated; the two copies are not synced, so a fix worth having in both
  * has to be made twice.
  *
- * Never ships to production — see the NODE_ENV guard in DevStudioMount, which
+ * Never ships to production — see the NODE_ENV guard in MarkbotMount, which
  * a bundler folds to `false` so this module is never pulled into the graph.
  *
  * Two modes. **View** leaves the page alone and adds a breakpoint switcher, so
@@ -41,16 +41,16 @@ import type {
  * stack, so a previewed change is the change that would be committed.
  */
 
-const STORAGE_KEY = "devstudio:annotations";
+const STORAGE_KEY = "markbot:annotations";
 /**
  * Below this width the note panel is docked full-width by CSS instead of
  * anchored under the picked element. Kept in sync with the max-width query
- * in dev-studio.css.
+ * in markbot.css.
  */
 const DOCK_BELOW_PX = 640;
 
 const RESET_MS = 1500;
-const BAR_POS_KEY = "devstudio:barpos";
+const BAR_POS_KEY = "markbot:barpos";
 
 /**
  * Type only. The layout sliders (padding, gap, margin) came out: a single
@@ -142,7 +142,7 @@ const FONT_OPTIONS = [
  * Sans faces in Albert Sans's neighbourhood — geometric, generous x-height,
  * the same job — for trying an alternative against real copy before committing.
  *
- * These are NOT shipped. They are @import-ed by dev-studio.css, which only ever
+ * These are NOT shipped. They are @import-ed by markbot.css, which only ever
  * loads inside the overlay's dev-only branch, so production never pays for them.
  * That is also why they are written as literal stacks rather than tokens: a
  * token would imply the site knows about them, and it doesn't. Picking one is a
@@ -541,7 +541,7 @@ function buildMarkdown(annotations: Annotation[]): string {
   return lines.join("\n").trim() + "\n";
 }
 
-export default function DevStudio() {
+export default function Markbot() {
   const [mode, setMode] = useState<"view" | "annotate">("view");
   const [breakpoint, setBreakpoint] = useState<BreakpointId | null>(null);
   const [hoverRect, setHoverRect] = useState<Rect | null>(null);
@@ -697,7 +697,7 @@ export default function DevStudio() {
     // Restores at {x:0,y:0} on this first render, so `.getBoundingClientRect()`
     // read right now reflects each bar's plain, un-translated anchor position —
     // exactly the `baseLeft`/`baseTop` clampBarOffset expects.
-    const bar = document.querySelector<HTMLElement>(".devstudio__bar")?.getBoundingClientRect();
+    const bar = document.querySelector<HTMLElement>(".markbot__bar")?.getBoundingClientRect();
     try {
       const raw = localStorage.getItem(BAR_POS_KEY);
       if (raw && bar) {
@@ -768,6 +768,16 @@ export default function DevStudio() {
   const commentRef = useRef<HTMLTextAreaElement>(null);
   const notesWrapRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  /** Where the preview opens: the page you are on right now, hash included
+   *  (a hash is how a page can say which tab or section it is showing).
+   *  Fixed when the preview opens rather than recomputed on each render, so a
+   *  later hash change on the real page does not reload the frame under you. */
+  const previewSrc = useMemo(() => {
+    if (!breakpoint) return "";
+    const { pathname, search, hash } = window.location;
+    return `${pathname}${search ? `${search}&` : "?"}ds-preview=1${hash}`;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [breakpoint !== null]);
   // Bumped on every iframe navigation, so effects that wire up listeners on
   // its contentDocument know to re-run against the fresh Document — the old
   // one, and every listener on it, is gone once the frame reloads.
@@ -801,7 +811,7 @@ export default function DevStudio() {
   }, [comment, focusedEl]);
 
   const isOwnUI = (target: EventTarget | null) =>
-    target instanceof Element && !!target.closest("[data-devstudio-ui]");
+    target instanceof Element && !!target.closest("[data-markbot-ui]");
 
   /**
    * el's rect, in the outer page's coordinates. An element picked from inside
@@ -1168,25 +1178,43 @@ export default function DevStudio() {
 
   /**
    * Tab toggles the phone-width preview on/off, in any mode — a quicker reach
-   * than hunting down the icon mid-review. Guarded against typing the same
-   * way "C" is, so tabbing between fields in a note (or anywhere else on the
-   * page) doesn't also flip the preview; `preventDefault` stops the same key
-   * from moving focus when nothing's focused in a way that needs it.
+   * than hunting down the icon mid-review.
+   *
+   * It always toggles, and never moves focus: the browser's own Tab (selecting
+   * the next link, button or radio on the page) is swallowed in the capture
+   * phase before the page sees it. The one exception is a text field or note
+   * being typed in, where Tab has to stay a Tab. Radios, checkboxes and
+   * buttons are not "typing" and do not count.
+   *
+   * Listens on the preview iframe's own document as well as the top one: once
+   * you have clicked inside the phone, keyboard focus lives in that document,
+   * and a key pressed there never reaches a listener on the parent window.
    */
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Tab") return;
-      const active = document.activeElement;
+      if (e.key !== "Tab" || e.ctrlKey || e.metaKey || e.altKey) return;
+      const doc = (e.target as Node | null)?.ownerDocument ?? document;
+      const active = doc.activeElement;
+      const TEXT_INPUTS = ["text", "search", "email", "url", "tel", "password", "number", ""];
       const isTyping =
-        active instanceof HTMLElement &&
-        (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.isContentEditable);
+        active instanceof (doc.defaultView?.HTMLElement ?? HTMLElement) &&
+        (active.tagName === "TEXTAREA" ||
+          active.isContentEditable ||
+          (active.tagName === "INPUT" &&
+            TEXT_INPUTS.includes((active as HTMLInputElement).type)));
       if (isTyping) return;
       e.preventDefault();
+      e.stopPropagation();
+      // Whatever had focus lets go, so the next keypress is not aimed at it.
+      if (active instanceof HTMLElement && active !== doc.body) active.blur();
       setBreakpoint((current) => (current === "phone" ? null : "phone"));
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+    const docs: Document[] = [document];
+    const frameDoc = breakpoint ? iframeRef.current?.contentDocument : null;
+    if (frameDoc) docs.push(frameDoc);
+    docs.forEach((d) => d.addEventListener("keydown", onKeyDown, true));
+    return () => docs.forEach((d) => d.removeEventListener("keydown", onKeyDown, true));
+  }, [breakpoint, frameLoadTick]);
 
   /**
    * Re-find every current-page annotation's element while markers are shown,
@@ -1624,26 +1652,26 @@ export default function DevStudio() {
     });
 
   return (
-    <div data-devstudio-ui className="devstudio">
+    <div data-markbot-ui className="markbot">
       {/* ---- Toolbar ---------------------------------------------------- */}
       {/* Phone/Narrow/Wide reads as "what am I looking at" — put it on its
           own row above View/Annotate/Notes so it reads as the primary
           control, not one segment among five in a single crowded row. */}
       <div
-        className="devstudio__bar"
+        className="markbot__bar"
         style={{ translate: `${barOffset.x}px ${barOffset.y}px` }}
         ref={notesWrapRef}
         onMouseLeave={() => setNotesOpen(false)}
       >
         {notesOpen && (
           <>
-            <div className="devstudio__notes-dropdown">
+            <div className="markbot__notes-dropdown">
               {/* A phone-only note shown while looking at Web would read as a
                   general instruction it isn't — the same reason the export
                   carries a Scope line, applied here so the list itself can't
                   mislead. */}
               {hiddenElsewhereCount > 0 && (
-                <p className="devstudio__tray-hint">
+                <p className="markbot__tray-hint">
                   Showing {activeFrame ? activeFrame.label : "Web"} — {hiddenElsewhereCount} more saved
                   for other sizes.
                 </p>
@@ -1653,14 +1681,14 @@ export default function DevStudio() {
                   recency order. Hidden entirely when there's only one page's
                   worth of notes — a single tab isn't a choice. */}
               {sortedPages.length > 1 && (
-                <div className="devstudio__tray-tabs" role="tablist" aria-label="Notes by page">
+                <div className="markbot__tray-tabs" role="tablist" aria-label="Notes by page">
                   {sortedPages.map((page) => (
                     <button
                       key={page}
                       type="button"
                       role="tab"
                       aria-selected={trayTab === page}
-                      className={`devstudio__tray-tab${trayTab === page ? " is-active" : ""}`}
+                      className={`markbot__tray-tab${trayTab === page ? " is-active" : ""}`}
                       onClick={() => setActiveTrayTab(page)}
                       title={page}
                     >
@@ -1671,20 +1699,20 @@ export default function DevStudio() {
                     type="button"
                     role="tab"
                     aria-selected={trayTab === "__all__"}
-                    className={`devstudio__tray-tab${trayTab === "__all__" ? " is-active" : ""}`}
+                    className={`markbot__tray-tab${trayTab === "__all__" ? " is-active" : ""}`}
                     onClick={() => setActiveTrayTab("__all__")}
                   >
                     All
                   </button>
                 </div>
               )}
-              <div className="devstudio__tray-list">
+              <div className="markbot__tray-list">
                 {annotations.length === 0 ? (
-                  <p className="devstudio__tray-empty">
+                  <p className="markbot__tray-empty">
                     No notes yet — switch to Annotate and click something.
                   </p>
                 ) : shownAnnotations.length === 0 ? (
-                  <p className="devstudio__tray-empty">
+                  <p className="markbot__tray-empty">
                     Nothing for {activeFrame ? activeFrame.label : "Web"} yet.
                   </p>
                 ) : (
@@ -1693,14 +1721,14 @@ export default function DevStudio() {
                       const isCopied = copiedNow.has(a.id);
                       return (
                         <div
-                          className={`devstudio__tray-item${canReopen ? " is-reopenable" : ""}${isCopied ? " is-copied" : ""}`}
+                          className={`markbot__tray-item${canReopen ? " is-reopenable" : ""}${isCopied ? " is-copied" : ""}`}
                           key={a.id}
                           onClick={canReopen ? () => handleReopenFromTray(a) : undefined}
                           title={canReopen ? "Click to reopen this element's notes" : undefined}
                         >
                           <button
                             type="button"
-                            className="devstudio__tray-item-delete"
+                            className="markbot__tray-item-delete"
                             onClick={(e) => {
                               e.stopPropagation();
                               handleDelete(a.id);
@@ -1714,7 +1742,7 @@ export default function DevStudio() {
                               exported brief (buildMarkdown) and the popover's
                               own history; this list is for a quick, human read
                               of the notes. */}
-                          <div className="devstudio__tray-item-comment">
+                          <div className="markbot__tray-item-comment">
                             {a.comment ||
                               (a.tagChange ? (
                                 <em>
@@ -1730,18 +1758,18 @@ export default function DevStudio() {
                   )}
                 </div>
               </div>
-            <span className="devstudio__bar-divider--h" aria-hidden="true" />
+            <span className="markbot__bar-divider--h" aria-hidden="true" />
           </>
         )}
 
-        <div className="devstudio__bar-row devstudio__bar-row--main">
+        <div className="markbot__bar-row markbot__bar-row--main">
           {/* The grip. Dragging is on a handle rather than the whole bar because
               every other thing in here is a control — a drag started on a
               button would either move the bar or fire the button, and
               whichever one you picked would be wrong half the time. */}
           <button
             type="button"
-            className="devstudio__grip"
+            className="markbot__grip"
             aria-label="Move the studio toolbar"
             onPointerDown={(event) => startDrag(event, barOffset, setBarOffset, BAR_POS_KEY)}
           >
@@ -1761,7 +1789,7 @@ export default function DevStudio() {
               three-way switcher needed the label. */}
           <button
             type="button"
-            className={`devstudio__phone-toggle${breakpoint === "phone" ? " is-active" : ""}`}
+            className={`markbot__phone-toggle${breakpoint === "phone" ? " is-active" : ""}`}
             aria-pressed={breakpoint === "phone"}
             onClick={() => setBreakpoint((current) => (current === "phone" ? null : "phone"))}
             aria-label="Toggle phone-width preview (390×844)"
@@ -1770,49 +1798,49 @@ export default function DevStudio() {
               <rect x="4" y="1" width="8" height="14" rx="2" stroke="currentColor" strokeWidth="1.3" />
               <circle cx="8" cy="12.3" r="0.7" fill="currentColor" />
             </svg>
-            <span className="devstudio__hint" aria-hidden="true">
+            <span className="markbot__hint" aria-hidden="true">
               Tab
             </span>
           </button>
 
-          <span className="devstudio__bar-divider" aria-hidden="true" />
+          <span className="markbot__bar-divider" aria-hidden="true" />
 
-          <div className="devstudio__modes" ref={modesGroupRef} role="group" aria-label="Studio mode">
+          <div className="markbot__modes" ref={modesGroupRef} role="group" aria-label="Studio mode">
             {modeIndicator && (
               <span
-                className="devstudio__seg-indicator"
+                className="markbot__seg-indicator"
                 style={{ transform: `translateX(${modeIndicator.left}px)`, width: modeIndicator.width }}
                 aria-hidden="true"
               />
             )}
             <button
               type="button"
-              className={`devstudio__mode${mode === "view" ? " is-active" : ""}`}
+              className={`markbot__mode${mode === "view" ? " is-active" : ""}`}
               aria-pressed={mode === "view"}
               onClick={() => setModeSafely("view")}
             >
               View
-              <span className="devstudio__hint" aria-hidden="true">
+              <span className="markbot__hint" aria-hidden="true">
                 Esc
               </span>
             </button>
             <button
               type="button"
-              className={`devstudio__mode${mode === "annotate" ? " is-active" : ""}`}
+              className={`markbot__mode${mode === "annotate" ? " is-active" : ""}`}
               aria-pressed={mode === "annotate"}
               onClick={() => setModeSafely("annotate")}
             >
               Annotate
-              <span className="devstudio__hint" aria-hidden="true">
+              <span className="markbot__hint" aria-hidden="true">
                 Esc
               </span>
             </button>
           </div>
 
-          <span className="devstudio__bar-divider" aria-hidden="true" />
+          <span className="markbot__bar-divider" aria-hidden="true" />
 
           {/* Hovering opens the dropdown rendered above this row, inside the
-              same .devstudio__bar — moving the pointer up into it never
+              same .markbot__bar — moving the pointer up into it never
               counts as leaving, because both live under one mouseleave on
               the bar itself (see the ref/handler up top). Clicking always
               forces it open too, which is what makes it reachable without a
@@ -1821,7 +1849,7 @@ export default function DevStudio() {
               "Clear" and the same click empties the list instead. */}
           <button
             type="button"
-            className="devstudio__notes-btn"
+            className="markbot__notes-btn"
             onMouseEnter={() => setNotesOpen(true)}
             onClick={handleNotesButtonClick}
             aria-label={
@@ -1832,7 +1860,7 @@ export default function DevStudio() {
           >
             {notesButtonLabel}
             {annotations.length > 0 && (
-              <span className="devstudio__badge" aria-hidden="true">
+              <span className="markbot__badge" aria-hidden="true">
                 {annotations.length}
               </span>
             )}
@@ -1842,8 +1870,8 @@ export default function DevStudio() {
 
       {/* ---- Breakpoint preview ----------------------------------------- */}
       {activeFrame && (
-        <div className="devstudio__frame-backdrop">
-          <div className="devstudio__frame-bar">
+        <div className="markbot__frame-backdrop">
+          <div className="markbot__frame-bar">
             <span>
               {activeFrame.label} · {activeFrame.width}×{activeFrame.height}
               {frameScale < 1 && ` · ${Math.round(frameScale * 100)}%`}
@@ -1858,14 +1886,14 @@ export default function DevStudio() {
               label off-screen. The outer box carries the *scaled* dimensions so
               the layout agrees with what's actually drawn. */}
           <div
-            className="devstudio__frame-fit"
+            className="markbot__frame-fit"
             style={{
               width: activeFrame.width * frameScale,
               height: activeFrame.height * frameScale,
             }}
           >
             <div
-              className="devstudio__frame-stage"
+              className="markbot__frame-stage"
               style={{
                 width: activeFrame.width,
                 height: activeFrame.height,
@@ -1878,7 +1906,7 @@ export default function DevStudio() {
               <iframe
                 ref={iframeRef}
                 title={`${activeFrame.label} preview`}
-                src={`${window.location.pathname}${window.location.search ? `${window.location.search}&` : "?"}ds-preview=1`}
+                src={previewSrc}
                 // A fresh navigation replaces contentDocument with a new
                 // Document — the annotate picker's listeners were on the old
                 // one and are gone with it, so re-run the effect that attaches
@@ -1893,7 +1921,7 @@ export default function DevStudio() {
       {/* ---- Picker ------------------------------------------------------ */}
       {mode === "annotate" && !focusedEl && !focusedRegion && hoverRect && (
         <div
-          className="devstudio__highlight"
+          className="markbot__highlight"
           style={{
             top: hoverRect.top,
             left: hoverRect.left,
@@ -1906,7 +1934,7 @@ export default function DevStudio() {
       {/* A drag in progress — not yet a pick, just the live rectangle so far. */}
       {mode === "annotate" && drawRect && (
         <div
-          className="devstudio__highlight"
+          className="markbot__highlight"
           style={{
             top: drawRect.top,
             left: drawRect.left,
@@ -1919,7 +1947,7 @@ export default function DevStudio() {
       {(focusedEl || focusedRegion) && focusedRect && (
         <>
           <div
-            className="devstudio__highlight"
+            className="markbot__highlight"
             style={{
               top: focusedRect.top,
               left: focusedRect.left,
@@ -1928,7 +1956,7 @@ export default function DevStudio() {
             }}
           />
           <div
-            className="devstudio__popover"
+            className="markbot__popover"
             style={
               window.innerWidth <= DOCK_BELOW_PX
                 ? undefined
@@ -1942,12 +1970,12 @@ export default function DevStudio() {
             }
           >
             {existingNotes.length > 0 && (
-              <ul className="devstudio__existing">
+              <ul className="markbot__existing">
                 {existingNotes.map((note) => (
                   <li key={note.id}>
                     <span>
                       {describeScope(note) && (
-                        <em className="devstudio__scope-badge">{describeScope(note)} — </em>
+                        <em className="markbot__scope-badge">{describeScope(note)} — </em>
                       )}
                       {note.comment ||
                         (note.tagChange ? (
@@ -1972,7 +2000,7 @@ export default function DevStudio() {
 
             <textarea
               ref={commentRef}
-              className="devstudio__comment"
+              className="markbot__comment"
               placeholder={existingNotes.length > 0 ? "Add another note…" : "What's wrong with this?"}
               value={comment}
               rows={2}
@@ -1994,14 +2022,14 @@ export default function DevStudio() {
                 web-width note that's genuinely specific to just Narrow or
                 just Wide. Phone defaults unchecked (see `applyAllSizes`'s own
                 comment); everything else defaults checked. */}
-            <label className="devstudio__scope-toggle">
+            <label className="markbot__scope-toggle">
               <input
                 type="checkbox"
                 checked={applyAllSizes}
                 onChange={(e) => setApplyAllSizes(e.target.checked)}
               />
               Applies to all sizes
-              <span className="devstudio__scope-toggle-context">
+              <span className="markbot__scope-toggle-context">
                 — viewing {activeFrame ? activeFrame.label : "Web"}
               </span>
             </label>
@@ -2011,7 +2039,7 @@ export default function DevStudio() {
                 previously separated from it by everything else in the panel. */}
             <button
               type="button"
-              className="devstudio__save"
+              className="markbot__save"
               disabled={!canSave}
               onClick={handleSave}
             >
@@ -2024,13 +2052,13 @@ export default function DevStudio() {
                 Neither applies to a drawn rectangle — there's no element
                 behind it to restyle. */}
             {focusedEl && (showType ? (
-              <div className="devstudio__sliders">
+              <div className="markbot__sliders">
                 {/* Ungated by hasOwnText: the elements whose size is usually
                     wrong are photos and figures, which have no text of their
                     own and so never see the controls below this. */}
-                <div className="devstudio__scale">
-                  <span className="devstudio__scale-label">scale</span>
-                  <div className="devstudio__scale-steps">
+                <div className="markbot__scale">
+                  <span className="markbot__scale-label">scale</span>
+                  <div className="markbot__scale-steps">
                     {SCALE_STEPS.map((step) => (
                       <button
                         key={step}
@@ -2050,12 +2078,12 @@ export default function DevStudio() {
                     {/* Coarsest change on the panel, so it sits at the top:
                         every number below is a consequence of which tag this
                         is. */}
-                    <div className="devstudio__font-row">
-                      <label htmlFor="devstudio-element">
+                    <div className="markbot__font-row">
+                      <label htmlFor="markbot-element">
                         <span>element</span>
                       </label>
                       <select
-                        id="devstudio-element"
+                        id="markbot-element"
                         value={elementTag}
                         onChange={(e) => handleElementChange(e.target.value)}
                       >
@@ -2077,12 +2105,12 @@ export default function DevStudio() {
                     {/* Swapping the family resets what every number under it
                         looks like, so it wants deciding before the sliders
                         too. */}
-                    <div className="devstudio__font-row">
-                      <label htmlFor="devstudio-font">
+                    <div className="markbot__font-row">
+                      <label htmlFor="markbot-font">
                         <span>{PROP_LABEL.fontFamily}</span>
                       </label>
                       <select
-                        id="devstudio-font"
+                        id="markbot-font"
                         value={fontToken}
                         onChange={(e) => handleFontChange(e.target.value)}
                       >
@@ -2113,7 +2141,7 @@ export default function DevStudio() {
                       const value = values[prop] ?? 0;
                       const range = ranges[prop] ?? { min: 0, max: 100, step: 1 };
                       return (
-                        <div className="devstudio__slider-row" key={prop}>
+                        <div className="markbot__slider-row" key={prop}>
                           <label>
                             <span>{PROP_LABEL[prop]}</span>
                             <span>{formatValue(prop, value)}</span>
@@ -2135,7 +2163,7 @@ export default function DevStudio() {
             ) : (
               <button
                 type="button"
-                className="devstudio__disclose"
+                className="markbot__disclose"
                 onClick={() => setShowType(true)}
               >
                 Tweak
@@ -2149,8 +2177,8 @@ export default function DevStudio() {
           Toggled by "C" (see the keydown effect above). One dot+line+label
           per annotation on the current page whose element is still findable. */}
       {showMarkers && markerLayout.length > 0 && (
-        <div className="devstudio__markers">
-          <svg className="devstudio__markers-svg">
+        <div className="markbot__markers">
+          <svg className="markbot__markers-svg">
             {markerLayout.map((m) => (
               <line
                 key={m.id}
@@ -2181,7 +2209,7 @@ export default function DevStudio() {
                 {m.isRegion && (
                   <button
                     type="button"
-                    className={`devstudio__marker-region${isCopied ? " is-copied" : ""}`}
+                    className={`markbot__marker-region${isCopied ? " is-copied" : ""}`}
                     style={{
                       top: m.rect.top,
                       left: m.rect.left,
@@ -2194,14 +2222,14 @@ export default function DevStudio() {
                 )}
                 <button
                   type="button"
-                  className={`devstudio__marker-dot${isCopied ? " is-copied" : ""}`}
+                  className={`markbot__marker-dot${isCopied ? " is-copied" : ""}`}
                   style={{ top: m.dotY, left: m.dotX }}
                   onClick={reopen}
                   aria-label={`Reopen note: ${m.text}`}
                 />
                 <button
                   type="button"
-                  className={`devstudio__marker-label${isCopied ? " is-copied" : ""}`}
+                  className={`markbot__marker-label${isCopied ? " is-copied" : ""}`}
                   style={{ top: m.labelY, left: m.labelX }}
                   onClick={reopen}
                 >

@@ -1,15 +1,15 @@
 /*
- * DevStudio — dev-only annotation/live-tweak overlay. Never ships to
- * production; see the NODE_ENV guard in DevStudioMount. Styling here
+ * Markbot — dev-only annotation/live-tweak overlay. Never ships to
+ * production; see the NODE_ENV guard in MarkbotMount. Styling here
  * is purely functional (only Ellie ever sees it), so it doesn't follow the
  * site's own design tokens.
  */
 
 /*
  * The font menu's "try out" group. Imported here rather than in global.css on
- * purpose: this stylesheet is only ever reached through DevStudio.tsx, which
+ * purpose: this stylesheet is only ever reached through Markbot.tsx, which
  * lives inside a dev-only branch, so these five families cost production
- * nothing. Verify with `grep -ril devstudio dist` after a build — it should
+ * nothing. Verify with `grep -ril markbot dist` after a build — it should
  * stay empty, and none of these @font-face blocks should appear in dist/.
  *
  * If one of them wins, it graduates: a dependency, an @import in global.css,
@@ -17,7 +17,7 @@
  */
 /* Try-out font @imports removed: those packages belong to the portfolio. */
 
-.devstudio {
+.markbot {
   position: fixed;
   inset: auto;
   z-index: 2147483647;
@@ -38,7 +38,7 @@
    straight over this bar — the toolbar was still there and still visible-ish
    through the dark backdrop, but unclickable, which reads as the overlay having
    disappeared. Escape was the only way back, and only after Escape existed. */
-.devstudio__bar {
+.markbot__bar {
   position: fixed;
   bottom: 20px;
   right: 20px;
@@ -59,7 +59,7 @@
 
 /* Phone/Narrow/Wide on top, View/Annotate/Notes underneath — each row is
    its own horizontal flex line inside the stacked pad. */
-.devstudio__bar-row {
+.markbot__bar-row {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -68,14 +68,14 @@
 /* A thin seam between the phone toggle, the mode switch, and Copy brief/
    Clear, so the merged pad still reads as distinct controls rather than one
    undifferentiated row. */
-.devstudio__bar-divider {
+.markbot__bar-divider {
   width: 1px;
   height: 22px;
   flex-shrink: 0;
   background: rgba(0, 0, 0, 0.09);
 }
 
-.devstudio__modes {
+.markbot__modes {
   position: relative;
   display: flex;
   padding: 2px;
@@ -85,11 +85,11 @@
 
 /* The pill that glides under whichever button is active, instead of the
    background snapping straight there. Position/width come from measuring
-   the real `.is-active` button (see measureIndicator in DevStudio.tsx), and
+   the real `.is-active` button (see measureIndicator in Markbot.tsx), and
    the easing overshoots very slightly on arrival — a critically-damped
    spring's shape, not a linear ease — so picking a new mode or width reads
    as a small physical motion rather than a flag flipping. */
-.devstudio__seg-indicator {
+.markbot__seg-indicator {
   position: absolute;
   top: 2px;
   bottom: 2px;
@@ -102,7 +102,7 @@
   z-index: 0;
 }
 
-.devstudio__mode {
+.markbot__mode {
   position: relative;
   z-index: 1;
   padding: 6px 14px;
@@ -116,7 +116,7 @@
   transition: color 150ms ease-out;
 }
 
-.devstudio__mode.is-active {
+.markbot__mode.is-active {
   color: #fff;
 }
 
@@ -125,7 +125,7 @@
    (blue, the same accent used for the highlight box and markers) states.
    Icon-only and square now that it sits in the main row next to View/
    Annotate/Copy brief rather than on a row of its own. */
-.devstudio__phone-toggle {
+.markbot__phone-toggle {
   position: relative;
   display: grid;
   place-items: center;
@@ -144,7 +144,7 @@
 
 /* The key that does the same thing, shown only once you're already
    reaching for the button — not a label it needs permanently. */
-.devstudio__hint {
+.markbot__hint {
   position: absolute;
   bottom: calc(100% + 6px);
   left: 50%;
@@ -162,27 +162,27 @@
   transition: opacity 120ms ease-out;
 }
 
-.devstudio__phone-toggle:hover .devstudio__hint,
-.devstudio__mode:hover .devstudio__hint {
+.markbot__phone-toggle:hover .markbot__hint,
+.markbot__mode:hover .markbot__hint {
   opacity: 1;
 }
 
-.devstudio__phone-toggle svg {
+.markbot__phone-toggle svg {
   width: 16px;
   height: 16px;
 }
 
-.devstudio__phone-toggle:hover {
+.markbot__phone-toggle:hover {
   background: rgba(0, 0, 0, 0.1);
 }
 
-.devstudio__phone-toggle.is-active {
+.markbot__phone-toggle.is-active {
   background: #0099ff;
   color: #fff;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .devstudio__seg-indicator {
+  .markbot__seg-indicator {
     transition: none;
   }
 }
@@ -191,7 +191,7 @@
    The one part of each bar that is not a control. touch-action: none stops
    the browser claiming the gesture as a scroll before the pointer handler
    ever sees it, which on a trackpad made the bar jump and then stick. */
-.devstudio__grip {
+.markbot__grip {
   display: grid;
   place-items: center;
   width: 22px;
@@ -205,12 +205,12 @@
   touch-action: none;
 }
 
-.devstudio__grip:active {
+.markbot__grip:active {
   cursor: grabbing;
   color: rgba(0, 0, 0, 0.55);
 }
 
-.devstudio__grip svg {
+.markbot__grip svg {
   width: 16px;
   height: 16px;
 }
@@ -222,15 +222,15 @@
    would otherwise pick an element or interact with the site underneath. Uses
    the same blue accent as the highlight box and active states elsewhere in
    this file, for the same reason: it's the one color this overlay already
-   reserves for "here's what DevStudio is pointing at." */
-.devstudio__markers {
+   reserves for "here's what Markbot is pointing at." */
+.markbot__markers {
   position: fixed;
   inset: 0;
   z-index: 1;
   pointer-events: none;
 }
 
-.devstudio__markers-svg {
+.markbot__markers-svg {
   position: fixed;
   inset: 0;
   width: 100%;
@@ -238,22 +238,22 @@
   pointer-events: none;
 }
 
-.devstudio__markers-svg line {
+.markbot__markers-svg line {
   stroke: #0099ff;
   stroke-width: 1.5;
   stroke-dasharray: 3 3;
 }
 
-.devstudio__markers-svg line.is-copied {
+.markbot__markers-svg line.is-copied {
   stroke: #16a34a;
 }
 
 /* Both the dot and the label reopen the same note (see the `reopen` handler
-   in DevStudio.tsx) — real <button>s rather than the plain divs these used
+   in Markbot.tsx) — real <button>s rather than the plain divs these used
    to be, with their own pointer-events re-enabled against the marker
-   layer's own `pointer-events: none` (see .devstudio__markers), since the
+   layer's own `pointer-events: none` (see .markbot__markers), since the
    layer as a whole must stay click-through everywhere it *isn't* a marker. */
-.devstudio__marker-dot {
+.markbot__marker-dot {
   position: fixed;
   width: 8px;
   height: 8px;
@@ -267,17 +267,17 @@
   cursor: pointer;
 }
 
-.devstudio__marker-dot:hover {
+.markbot__marker-dot:hover {
   transform: scale(1.25);
 }
 
-.devstudio__marker-dot.is-copied {
+.markbot__marker-dot.is-copied {
   background: #16a34a;
 }
 
 /* The drawn-rectangle counterpart of the dot — same reopen behaviour, but
    outlines the actual area a freehand note was about instead of a point. */
-.devstudio__marker-region {
+.markbot__marker-region {
   position: fixed;
   padding: 0;
   background: rgba(0, 153, 255, 0.05);
@@ -287,12 +287,12 @@
   cursor: pointer;
 }
 
-.devstudio__marker-region.is-copied {
+.markbot__marker-region.is-copied {
   background: rgba(22, 163, 74, 0.05);
   border-color: #16a34a;
 }
 
-.devstudio__marker-label {
+.markbot__marker-label {
   position: fixed;
   max-width: 200px;
   padding: 6px 8px;
@@ -309,15 +309,15 @@
   cursor: pointer;
 }
 
-.devstudio__marker-label:hover {
+.markbot__marker-label:hover {
   border-color: #0077cc;
 }
 
-.devstudio__marker-label.is-copied {
+.markbot__marker-label.is-copied {
   border-color: #16a34a;
 }
 
-.devstudio__notes-btn {
+.markbot__notes-btn {
   position: relative;
   padding: 6px 14px;
   border: none;
@@ -329,13 +329,13 @@
   cursor: pointer;
 }
 
-.devstudio__notes-btn:hover {
+.markbot__notes-btn:hover {
   background: rgba(0, 0, 0, 0.06);
 }
 
 /* A count in parentheses read as part of the label — "Notes (3)" is a name,
    not a signal. A badge is the thing you notice without reading. */
-.devstudio__badge {
+.markbot__badge {
   position: absolute;
   top: -2px;
   right: -2px;
@@ -354,25 +354,25 @@
 }
 
 /* Stacks as another row in the bar's own column flex, directly above
-   .devstudio__bar-row--main, instead of floating as a separate card above a
+   .markbot__bar-row--main, instead of floating as a separate card above a
    gap — so it shares the bar's exact background/blur/border/shadow rather
    than reading as a second, heavier layer on a different plane. A border
    line under it (not its own radius/shadow) is the only seam between "notes
    open" and "notes closed". Rounded only on top, to follow the bar's own
    corner; the bottom stays flush against the divider and the row below. */
-.devstudio__notes-dropdown {
+.markbot__notes-dropdown {
   width: 320px;
   max-height: 60vh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
   border-radius: 20px 20px 0 0;
-  animation: devstudio-popover-in 180ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  animation: markbot-popover-in 180ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-/* The seam itself — same line as .devstudio__bar-divider, just horizontal,
+/* The seam itself — same line as .markbot__bar-divider, just horizontal,
    spanning the full width between the open dropdown and the button row. */
-.devstudio__bar-divider--h {
+.markbot__bar-divider--h {
   height: 1px;
   width: 100%;
   flex-shrink: 0;
@@ -380,7 +380,7 @@
 }
 
 /* ---- Breakpoint preview ------------------------------------------------ */
-.devstudio__frame-backdrop {
+.markbot__frame-backdrop {
   position: fixed;
   inset: 0;
   display: flex;
@@ -391,7 +391,7 @@
   background: #2a2a2e;
 }
 
-.devstudio__frame-bar {
+.markbot__frame-bar {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -399,7 +399,7 @@
   font-weight: 600;
 }
 
-.devstudio__frame-bar button {
+.markbot__frame-bar button {
   width: 24px;
   height: 24px;
   border: none;
@@ -411,7 +411,7 @@
   cursor: pointer;
 }
 
-.devstudio__frame-fit {
+.markbot__frame-fit {
   flex-shrink: 0;
   overflow: hidden;
   border-radius: 12px;
@@ -420,7 +420,7 @@
 
 /* Origin top-left so the scaled stage lands exactly inside the fitted box —
    any other origin leaves it offset by half the difference. */
-.devstudio__frame-stage {
+.markbot__frame-stage {
   transform-origin: top left;
   border-radius: 12px;
   overflow: hidden;
@@ -429,14 +429,14 @@
   flex-shrink: 0;
 }
 
-.devstudio__frame-stage iframe {
+.markbot__frame-stage iframe {
   width: 100%;
   height: 100%;
   border: 0;
   display: block;
 }
 
-.devstudio__highlight {
+.markbot__highlight {
   position: fixed;
   pointer-events: none;
   border: 2px solid #0099ff;
@@ -445,7 +445,7 @@
   transition: none;
 }
 
-.devstudio__popover {
+.markbot__popover {
   position: fixed;
   width: 280px;
   max-height: 80vh;
@@ -456,13 +456,13 @@
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.2);
   padding: 14px;
   transform-origin: top left;
-  animation: devstudio-popover-in 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  animation: markbot-popover-in 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 /* Materialize, don't just fade — a small scale-in reads as the panel
    arriving from the thing that opened it (the picked element, a marker, a
    tray item), which is where it's anchored either way. */
-@keyframes devstudio-popover-in {
+@keyframes markbot-popover-in {
   from {
     opacity: 0;
     transform: scale(0.94) translateY(-4px);
@@ -474,11 +474,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .devstudio__popover {
-    animation: devstudio-popover-fade 150ms ease-out;
+  .markbot__popover {
+    animation: markbot-popover-fade 150ms ease-out;
   }
 
-  @keyframes devstudio-popover-fade {
+  @keyframes markbot-popover-fade {
     from {
       opacity: 0;
     }
@@ -488,18 +488,18 @@
   }
 }
 
-.devstudio__font-row {
+.markbot__font-row {
   margin-bottom: 10px;
 }
 
-.devstudio__font-row label {
+.markbot__font-row label {
   display: block;
   font-size: 12px;
   color: #444;
   margin-bottom: 3px;
 }
 
-.devstudio__font-row select {
+.markbot__font-row select {
   width: 100%;
   box-sizing: border-box;
   padding: 5px 6px;
@@ -512,7 +512,7 @@
   cursor: pointer;
 }
 
-.devstudio__font-row select:focus-visible {
+.markbot__font-row select:focus-visible {
   outline: 2px solid #0099ff;
   outline-offset: 1px;
 }
@@ -520,7 +520,7 @@
 /* Notes already on this element. They are listed rather than loaded into the
    textarea, because a second remark about the same thing is usually a separate
    point — editing the first one in place lost it. */
-.devstudio__existing {
+.markbot__existing {
   list-style: none;
   margin: 0 0 8px;
   padding: 0;
@@ -529,7 +529,7 @@
   gap: 4px;
 }
 
-.devstudio__existing li {
+.markbot__existing li {
   display: flex;
   align-items: flex-start;
   gap: 6px;
@@ -540,15 +540,15 @@
   line-height: 1.35;
 }
 
-.devstudio__existing li span {
+.markbot__existing li span {
   flex: 1;
 }
 
-.devstudio__existing li em {
+.markbot__existing li em {
   color: #6b7280;
 }
 
-.devstudio__existing li button {
+.markbot__existing li button {
   flex-shrink: 0;
   width: 16px;
   height: 16px;
@@ -561,14 +561,14 @@
   cursor: pointer;
 }
 
-.devstudio__existing li button:hover {
+.markbot__existing li button:hover {
   background: #e5484d;
   color: #fff;
 }
 
 /* Collapsed until asked for. Scale and the element/type controls open by
    default made the panel about a note look like a panel about type. */
-.devstudio__disclose {
+.markbot__disclose {
   width: 100%;
   margin-top: 8px;
   padding: 7px;
@@ -582,18 +582,18 @@
   cursor: pointer;
 }
 
-.devstudio__disclose:hover {
+.markbot__disclose:hover {
   border-color: #0099ff;
   color: #0099ff;
 }
 
-.devstudio__sliders {
+.markbot__sliders {
   margin-top: 10px;
   padding-top: 10px;
   border-top: 1px solid #e4e4e7;
 }
 
-.devstudio__comment {
+.markbot__comment {
   overflow: hidden;
   resize: none;
   width: 100%;
@@ -610,7 +610,7 @@
 /* Names the viewport a note is about to be filed under and lets the default
    scope be flipped either way. Sits right under the comment box — the same
    decision as the text above it, not a separate settings row. */
-.devstudio__scope-toggle {
+.markbot__scope-toggle {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -621,28 +621,28 @@
   cursor: pointer;
 }
 
-.devstudio__scope-toggle input {
+.markbot__scope-toggle input {
   cursor: pointer;
 }
 
-.devstudio__scope-toggle-context {
+.markbot__scope-toggle-context {
   color: #999;
 }
 
 /* Same grey-pill treatment as the existing-notes list it sits inside, so a
    scoped note reads as "the same kind of fact" as the comment beside it
    rather than as a warning label. */
-.devstudio__scope-badge {
+.markbot__scope-badge {
   color: #0099ff;
   font-style: normal;
   font-weight: 600;
 }
 
-.devstudio__slider-row {
+.markbot__slider-row {
   margin-bottom: 8px;
 }
 
-.devstudio__slider-row label {
+.markbot__slider-row label {
   display: flex;
   justify-content: space-between;
   font-size: 12px;
@@ -650,12 +650,12 @@
   margin-bottom: 2px;
 }
 
-.devstudio__slider-row input[type="range"] {
+.markbot__slider-row input[type="range"] {
   width: 100%;
 }
 
 
-.devstudio__save {
+.markbot__save {
   width: 100%;
   margin-top: 6px;
   padding: 8px;
@@ -669,7 +669,7 @@
   border: none;
 }
 
-.devstudio__save:disabled {
+.markbot__save:disabled {
   background: #bcdff5;
   cursor: not-allowed;
 }
@@ -683,25 +683,25 @@
    first and ungated by hasOwnText: a figure or photo has no text of its own,
    so it never sees the controls below this, and it's exactly the kind of
    element whose size is usually in question. */
-.devstudio__scale {
+.markbot__scale {
   display: flex;
   align-items: center;
   gap: 8px;
   margin-bottom: 10px;
 }
 
-.devstudio__scale-label {
+.markbot__scale-label {
   font-size: 12px;
   color: #444;
 }
 
-.devstudio__scale-steps {
+.markbot__scale-steps {
   display: flex;
   gap: 4px;
   margin-left: auto;
 }
 
-.devstudio__scale-steps button {
+.markbot__scale-steps button {
   padding: 4px 8px;
   font: inherit;
   font-size: 12px;
@@ -713,19 +713,19 @@
   cursor: pointer;
 }
 
-.devstudio__scale-steps button:hover {
+.markbot__scale-steps button:hover {
   border-color: #a1a1aa;
 }
 
 /* The current step, including 1x — which is the "off" position, so it reads as
    selected rather than as an edit. */
-.devstudio__scale-steps button.is-on {
+.markbot__scale-steps button.is-on {
   color: #fff;
   background: #18181b;
   border-color: #18181b;
 }
 
-.devstudio__scale-steps button:focus-visible {
+.markbot__scale-steps button:focus-visible {
   outline: 2px solid #0099ff;
   outline-offset: 1px;
 }
@@ -734,7 +734,7 @@
 /* Explains why the list below might look shorter than the total count on the
    Notes button — without this a scoped note quietly missing from the list
    reads as data loss, not as "not relevant to what's open right now". */
-.devstudio__tray-hint {
+.markbot__tray-hint {
   margin: 0;
   padding: 8px 16px;
   background: #f0f8ff;
@@ -744,11 +744,11 @@
 }
 
 /* One tab per page, most-recently-active first, plus a trailing "All" tab —
-   see the sortedPages/trayTab computation in DevStudio.tsx. Horizontally
+   see the sortedPages/trayTab computation in Markbot.tsx. Horizontally
    scrollable rather than wrapping: a long page path shouldn't grow the tray
    taller, and a scrollable strip is the same affordance the OS already
    teaches for tabs. */
-.devstudio__tray-tabs {
+.markbot__tray-tabs {
   display: flex;
   gap: 2px;
   padding: 8px 16px 0;
@@ -757,11 +757,11 @@
   scrollbar-width: none;
 }
 
-.devstudio__tray-tabs::-webkit-scrollbar {
+.markbot__tray-tabs::-webkit-scrollbar {
   display: none;
 }
 
-.devstudio__tray-tab {
+.markbot__tray-tab {
   flex-shrink: 0;
   padding: 6px 10px 8px;
   border: none;
@@ -775,28 +775,28 @@
   transition: color 150ms ease-out, border-color 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-.devstudio__tray-tab:hover {
+.markbot__tray-tab:hover {
   color: #52525b;
 }
 
-.devstudio__tray-tab.is-active {
+.markbot__tray-tab.is-active {
   color: #1a1a1a;
   border-bottom-color: #0099ff;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .devstudio__tray-tab {
+  .markbot__tray-tab {
     transition: none;
   }
 }
 
-.devstudio__tray-list {
+.markbot__tray-list {
   flex: 1;
   overflow-y: auto;
   padding: 8px 16px;
 }
 
-.devstudio__tray-group h3 {
+.markbot__tray-group h3 {
   font-size: 12px;
   color: #888;
   text-transform: uppercase;
@@ -804,7 +804,7 @@
   margin: 14px 0 6px;
 }
 
-.devstudio__tray-item {
+.markbot__tray-item {
   position: relative;
   padding: 10px 28px 10px 10px;
   margin-bottom: 8px;
@@ -818,13 +818,13 @@
    the last Copy Brief — differentiates itself from the ones that aren't, so
    at a glance it's obvious what's still owed a copy after a mixed editing
    session. Cleared the moment any note changes (see copiedIds in
-   DevStudio.tsx), so green never implies a copy that's gone stale. */
-.devstudio__tray-item.is-copied {
+   Markbot.tsx), so green never implies a copy that's gone stale. */
+.markbot__tray-item.is-copied {
   background: #f0fdf4;
   border-color: transparent;
 }
 
-.devstudio__tray-item.is-copied .devstudio__tray-item-comment {
+.markbot__tray-item.is-copied .markbot__tray-item-comment {
   color: #166534;
 }
 
@@ -832,20 +832,20 @@
    see `canReopen` at the call site. A cursor and a border on hover are the
    whole affordance; there's no icon budget in a card this small to spell out
    "click to reopen" more directly than the title tooltip already does. */
-.devstudio__tray-item.is-reopenable {
+.markbot__tray-item.is-reopenable {
   cursor: pointer;
 }
 
-.devstudio__tray-item.is-reopenable:hover {
+.markbot__tray-item.is-reopenable:hover {
   border-color: #0099ff;
 }
 
-.devstudio__tray-item-comment {
+.markbot__tray-item-comment {
   font-size: 13px;
   margin-bottom: 0;
 }
 
-.devstudio__tray-item-delete {
+.markbot__tray-item-delete {
   position: absolute;
   top: 8px;
   right: 8px;
@@ -858,11 +858,11 @@
   padding: 2px;
 }
 
-.devstudio__tray-item-delete:hover {
+.markbot__tray-item-delete:hover {
   color: #e63959;
 }
 
-.devstudio__tray-empty {
+.markbot__tray-empty {
   color: #999;
   padding: 20px 0;
   text-align: center;
@@ -877,33 +877,33 @@
   /* Full width along the bottom, clear of the home indicator, rather than a
      pill pinned into the right corner where a thumb can't comfortably reach
      every control. */
-  .devstudio__bar {
+  .markbot__bar {
     right: 8px;
     left: 8px;
     bottom: calc(8px + env(safe-area-inset-bottom));
     align-items: center;
   }
 
-  .devstudio__bar-row--main {
+  .markbot__bar-row--main {
     justify-content: center;
     width: 100%;
   }
 
-  .devstudio__mode,
-  .devstudio__notes-btn {
+  .markbot__mode,
+  .markbot__notes-btn {
     padding: 9px 14px;
   }
 
   /* The bar is already docked full-width and centered here, which is the
      phone layout doing its job — dragging it somewhere else would only work
      against that. */
-  .devstudio__grip {
+  .markbot__grip {
     display: none;
   }
 
   /* The note panel anchors under whatever you tapped, which on a narrow screen
      routinely puts it half off-screen. Dock it instead. */
-  .devstudio__popover {
+  .markbot__popover {
     position: fixed !important;
     top: auto !important;
     right: 8px !important;
@@ -917,8 +917,8 @@
 
   /* The bar itself is already docked full-width here (align-items: center,
      not stretch), so its rows need their own width: 100% to fill it —
-     .devstudio__bar-row--main does this above; the dropdown needs the same. */
-  .devstudio__notes-dropdown {
+     .markbot__bar-row--main does this above; the dropdown needs the same. */
+  .markbot__notes-dropdown {
     width: 100%;
   }
 }

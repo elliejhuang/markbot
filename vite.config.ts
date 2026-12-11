@@ -18,9 +18,9 @@ export default defineConfig({
   build: {
     lib: {
       entry: "src/index.ts",
-      name: "DevStudio",
+      name: "Markbot",
       formats: ["iife"],
-      fileName: () => "devstudio.js",
+      fileName: () => "markbot.js",
     },
     // Nothing external: see above.
     rollupOptions: {},

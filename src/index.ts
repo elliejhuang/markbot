@@ -1,14 +1,14 @@
 import { createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
-import DevStudio from "./DevStudio";
+import Markbot from "./Markbot";
 // ?inline gives the stylesheet as a string instead of emitting a sidecar file,
 // which is what keeps the build to one artefact. A bookmarklet has nowhere to
 // put a second file, and a <script> tag shouldn't need one.
-import css from "./dev-studio.css?inline";
+import css from "./markbot.css?inline";
 
-const MOUNT_ID = "devstudio-root";
-const STYLE_ID = "devstudio-style";
+const MOUNT_ID = "markbot-root";
+const STYLE_ID = "markbot-style";
 
 /** The overlay's own breakpoint iframe loads the page with this flag. Mounting
  *  inside it would draw a second toolbar over the preview, and that copy could
@@ -28,7 +28,7 @@ let root: Root | null = null;
  * rather than a second toolbar, because the three delivery routes can overlap
  * (a project with the devDependency where the bookmarklet also gets clicked).
  */
-export function mountDevStudio(): void {
+export function mountMarkbot(): void {
   if (typeof document === "undefined") return;
   if (isInsideOwnPreview()) return;
   if (document.getElementById(MOUNT_ID)) return;
@@ -45,12 +45,12 @@ export function mountDevStudio(): void {
   document.body.appendChild(host);
 
   root = createRoot(host);
-  root.render(createElement(DevStudio));
+  root.render(createElement(Markbot));
 }
 
 /** Mostly for the bookmarklet, where clicking it twice should toggle rather
  *  than stack. */
-export function unmountDevStudio(): void {
+export function unmountMarkbot(): void {
   root?.unmount();
   root = null;
   document.getElementById(MOUNT_ID)?.remove();
@@ -58,7 +58,7 @@ export function unmountDevStudio(): void {
 }
 
 /** True when the overlay is currently on the page. */
-export function isDevStudioMounted(): boolean {
+export function isMarkbotMounted(): boolean {
   return !!document.getElementById(MOUNT_ID);
 }
 
@@ -75,8 +75,8 @@ export function isDevStudioMounted(): boolean {
  */
 if (typeof document !== "undefined") {
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", () => mountDevStudio(), { once: true });
+    document.addEventListener("DOMContentLoaded", () => mountMarkbot(), { once: true });
   } else {
-    mountDevStudio();
+    mountMarkbot();
   }
 }
