@@ -280,6 +280,20 @@ interface Locator {
  *  anything. */
 type Region = { x: number; y: number; width: number; height: number };
 
+/** Reference to a video held in IndexedDB. */
+interface VideoRef {
+  id: string;
+  name: string;
+  type: string;
+  size: number;
+}
+
+/** A video attached to the note being written, not saved yet. */
+interface PendingVideo extends VideoRef {
+  blob: Blob;
+  url: string;
+}
+
 interface Annotation {
   id: string;
   page: string;
@@ -289,6 +303,16 @@ interface Annotation {
    *  this is the actual position. */
   region?: Region;
   comment: string;
+  /** Screenshots or reference images dropped onto the note, as downscaled JPEG
+   *  data URLs. Kept out of the exported Markdown text (an inline image would
+   *  be hundreds of kilobytes of base64 in the middle of a brief); the export
+   *  says how many there are, and each thumbnail copies its image to the
+   *  clipboard so it can be pasted into the chat next to the brief. */
+  images?: string[];
+  /** Screen recordings or clips attached to the note. Too big for
+   *  localStorage, so only a reference is kept here and the file itself sits
+   *  in IndexedDB under `id`. */
+  videos?: VideoRef[];
   changes: PropertyChange[];
   /** Set only when the element was re-cast as a different tag. */
   tagChange?: { from: string; to: string };
@@ -326,7 +350,184 @@ function loadAnnotations(): Annotation[] {
 }
 
 function saveAnnotations(list: Annotation[]) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+  } catch {
+    // Quota. Images are the only thing big enough to hit it; keep the notes
+    // themselves rather than losing the whole save.
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify(list.map(({ images: _images, ...rest }) => rest)),
+      );
+    } catch {
+      /* nothing more to do — the notes stay in memory for this session */
+    }
+  }
+}
+
+const MAX_IMAGES_PER_NOTE = 4;
+const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
+const VIDEO_EXT = /\.(mp4|mov|m4v|webm|ogv)$/i;
+
+function isVideoFile(f: File): boolean {
+  return f.type.startsWith("video/") || VIDEO_EXT.test(f.name);
+}
+
+/** Videos live in IndexedDB — localStorage holds about five megabytes in
+ *  total, which is less than a few seconds of screen recording. */
+const MEDIA_DB = "markbot-media";
+const MEDIA_STORE = "videos";
+
+function openMediaDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(MEDIA_DB, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(MEDIA_STORE);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function putVideo(id: string, blob: Blob): Promise<void> {
+  const db = await openMediaDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(MEDIA_STORE, "readwrite");
+    tx.objectStore(MEDIA_STORE).put(blob, id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+  db.close();
+}
+
+async function getVideo(id: string): Promise<Blob | null> {
+  try {
+    const db = await openMediaDb();
+    const blob = await new Promise<Blob | null>((resolve, reject) => {
+      const req = db.transaction(MEDIA_STORE).objectStore(MEDIA_STORE).get(id);
+      req.onsuccess = () => resolve((req.result as Blob | undefined) ?? null);
+      req.onerror = () => reject(req.error);
+    });
+    db.close();
+    return blob;
+  } catch {
+    return null;
+  }
+}
+
+function deleteVideos(ids: string[]): void {
+  if (ids.length === 0) return;
+  openMediaDb()
+    .then((db) => {
+      const tx = db.transaction(MEDIA_STORE, "readwrite");
+      ids.forEach((id) => tx.objectStore(MEDIA_STORE).delete(id));
+      tx.oncomplete = () => db.close();
+    })
+    .catch(() => {});
+}
+
+/** A saved note's video: loads the file back out of IndexedDB and shows its
+ *  first frame. Clicking downloads it, since a video cannot be put on the
+ *  clipboard the way an image can. */
+function VideoThumb({ meta, className }: { meta: VideoRef; className?: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [missing, setMissing] = useState(false);
+  useEffect(() => {
+    let revoked = false;
+    let made: string | null = null;
+    getVideo(meta.id).then((blob) => {
+      if (revoked) return;
+      if (!blob) {
+        setMissing(true);
+        return;
+      }
+      made = URL.createObjectURL(blob);
+      setUrl(made);
+    });
+    return () => {
+      revoked = true;
+      if (made) URL.revokeObjectURL(made);
+    };
+  }, [meta.id]);
+  if (missing) return <span className="markbot__thumb markbot__thumb--missing">video missing</span>;
+  return (
+    <span className={`markbot__thumb-wrap is-video${className ? ` ${className}` : ""}`}>
+      {url && (
+        <video
+          className="markbot__thumb"
+          src={`${url}#t=0.1`}
+          muted
+          preload="metadata"
+          title={`Click to download ${meta.name}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = meta.name;
+            a.click();
+          }}
+        />
+      )}
+    </span>
+  );
+}
+const MAX_IMAGE_EDGE = 1280;
+
+/** Reads an image file and returns it downscaled to at most MAX_IMAGE_EDGE on
+ *  its long side, as a JPEG data URL — a retina screenshot is several
+ *  megabytes, and localStorage holds about five in total. */
+function readImageFile(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const ratio = Math.min(1, MAX_IMAGE_EDGE / Math.max(img.naturalWidth, img.naturalHeight));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * ratio));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * ratio));
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        URL.revokeObjectURL(url);
+        reject(new Error("no canvas"));
+        return;
+      }
+      // JPEG has no alpha; a transparent PNG would otherwise go black.
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      resolve(canvas.toDataURL("image/jpeg", 0.85));
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("not an image"));
+    };
+    img.src = url;
+  });
+}
+
+/** Puts an attached image on the clipboard as a PNG — the one image type
+ *  every browser's clipboard accepts — so it can be pasted into a chat. */
+async function copyImageToClipboard(dataUrl: string): Promise<boolean> {
+  try {
+    const img = new Image();
+    img.src = dataUrl;
+    await img.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    canvas.getContext("2d")?.drawImage(img, 0, 0);
+    const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/png"));
+    if (!blob) return false;
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function hasFiles(e: { dataTransfer: DataTransfer | null }): boolean {
+  const types = Array.from(e.dataTransfer?.types ?? []);
+  return types.includes("Files") || types.includes("text/uri-list");
 }
 
 function locatorKey(locator: Locator, page: string) {
@@ -527,6 +728,16 @@ function buildMarkdown(annotations: Annotation[]): string {
       const scope = describeScope(a);
       if (scope) lines.push(`  Scope: ${scope}`);
       if (a.comment) lines.push(`  Comment: ${a.comment}`);
+      if (a.videos?.length) {
+        const n = a.videos.length;
+        lines.push(
+          `  Video${n > 1 ? "s" : ""}: ${a.videos.map((v) => v.name).join(", ")} — attached to this note, shared separately`,
+        );
+      }
+      if (a.images?.length) {
+        const n = a.images.length;
+        lines.push(`  Image${n > 1 ? "s" : ""}: ${n} attached to this note — pasted into the chat separately`);
+      }
       // First, because re-casting the element is the change every other line
       // here is relative to.
       if (a.tagChange) {
@@ -559,6 +770,16 @@ export default function Markbot() {
   const [scale, setScale] = useState(1);
   const [elementTag, setElementTag] = useState("");
   const [comment, setComment] = useState("");
+  /** Images attached to the note being written (downscaled data URLs). */
+  const [attachments, setAttachments] = useState<string[]>([]);
+  /** Videos attached to the note being written, held as blobs until saved. */
+  const [videos, setVideos] = useState<PendingVideo[]>([]);
+  /** True while a file is being dragged over the note panel. */
+  const [dropActive, setDropActive] = useState(false);
+  /** Brief confirmation after a thumbnail is copied. */
+  const [imageCopied, setImageCopied] = useState(false);
+  /** One-line feedback under the drop zone: what was attached, or why not. */
+  const [attachMsg, setAttachMsg] = useState<{ text: string; error: boolean } | null>(null);
   const [showType, setShowType] = useState(false);
   /** Whether the note being written applies beyond the current breakpoint
    *  preview. Reset per-pick in `pickElement`, defaulting to false only when
@@ -875,6 +1096,9 @@ export default function Markbot() {
     setScale(1);
     setElementTag("");
     setComment("");
+    setAttachments([]);
+    setVideos([]);
+    setAttachMsg(null);
     setShowType(false);
     setApplyAllSizes(true);
     baselineRef.current = {};
@@ -913,6 +1137,9 @@ export default function Markbot() {
       // Always a blank note. Previous notes on this element render above it as
       // their own entries rather than being loaded in for editing.
       setComment("");
+    setAttachments([]);
+    setVideos([]);
+    setAttachMsg(null);
       setShowType(false);
       // Phone is a genuinely different target, not just another web width —
       // a note taken there defaults to phone-only. Narrow/Wide/no-preview are
@@ -941,6 +1168,9 @@ export default function Markbot() {
       originalTagRef.current = "";
       setTouchedProps(new Set());
       setComment("");
+    setAttachments([]);
+    setVideos([]);
+    setAttachMsg(null);
       setShowType(false);
       setApplyAllSizes(breakpoint !== "phone");
       setFocusedEl(null);
@@ -1177,6 +1407,24 @@ export default function Markbot() {
   }, []);
 
   /**
+   * While a note is open, a file dragged over the page but missing the panel
+   * would make the browser navigate to the image and throw the note away.
+   * Swallow file drags at the window so a near miss does nothing.
+   */
+  useEffect(() => {
+    if (!focusedRect) return;
+    const block = (e: DragEvent) => {
+      if (Array.from(e.dataTransfer?.types ?? []).includes("Files")) e.preventDefault();
+    };
+    window.addEventListener("dragover", block);
+    window.addEventListener("drop", block);
+    return () => {
+      window.removeEventListener("dragover", block);
+      window.removeEventListener("drop", block);
+    };
+  }, [focusedRect]);
+
+  /**
    * Tab toggles the phone-width preview on/off, in any mode — a quicker reach
    * than hunting down the icon mid-review.
    *
@@ -1381,7 +1629,91 @@ export default function Markbot() {
     closeFocus();
   }, [focusedEl, touchedProps, revertUnsavedEdits, closeFocus]);
 
+  /** Adds image and video files to the note being written, stopping at the
+   *  per-note limit, and says what happened either way — a drop that silently
+   *  does nothing reads as the feature being broken. */
+  const addImageFiles = async (files: FileList | File[]) => {
+    const list = Array.from(files);
+    const isImage = (f: File) =>
+      f.type.startsWith("image/") || /\.(png|jpe?g|gif|webp|avif|bmp|svg)$/i.test(f.name);
+    const imageFiles = list.filter(isImage);
+    const videoFiles = list.filter((f) => !isImage(f) && isVideoFile(f));
+    if (imageFiles.length + videoFiles.length === 0) {
+      setAttachMsg({ text: "That isn't an image or video file.", error: true });
+      return;
+    }
+    let room = MAX_IMAGES_PER_NOTE - attachments.length - videos.length;
+    if (room <= 0) {
+      setAttachMsg({ text: `Up to ${MAX_IMAGES_PER_NOTE} files per note.`, error: true });
+      return;
+    }
+    let addedImages = 0;
+    let addedVideos = 0;
+    let problem: string | null = null;
+
+    const takeImages = imageFiles.slice(0, room);
+    room -= takeImages.length;
+    const read = await Promise.all(takeImages.map((f) => readImageFile(f).catch(() => null)));
+    const ok = read.filter((u): u is string => !!u);
+    if (ok.length < takeImages.length) problem = "Couldn't read that image (try a PNG or JPEG).";
+    if (ok.length) {
+      setAttachments((cur) => [...cur, ...ok].slice(0, MAX_IMAGES_PER_NOTE));
+      addedImages = ok.length;
+    }
+
+    const newVideos: PendingVideo[] = [];
+    for (const f of videoFiles.slice(0, Math.max(0, room))) {
+      if (f.size > MAX_VIDEO_BYTES) {
+        problem = `${f.name} is over ${MAX_VIDEO_BYTES / 1024 / 1024}MB.`;
+        continue;
+      }
+      newVideos.push({
+        id: crypto.randomUUID(),
+        name: f.name,
+        type: f.type || "video/mp4",
+        size: f.size,
+        blob: f,
+        url: URL.createObjectURL(f),
+      });
+    }
+    if (newVideos.length) {
+      setVideos((cur) => [...cur, ...newVideos]);
+      addedVideos = newVideos.length;
+    }
+
+    if (addedImages + addedVideos === 0) {
+      setAttachMsg({ text: problem ?? "Couldn't attach that file.", error: true });
+      return;
+    }
+    const parts = [
+      addedImages ? `${addedImages} image${addedImages > 1 ? "s" : ""}` : null,
+      addedVideos ? `${addedVideos} video${addedVideos > 1 ? "s" : ""}` : null,
+    ].filter(Boolean);
+    setAttachMsg({ text: `${parts.join(" and ")} attached${problem ? ` — ${problem}` : ""}`, error: false });
+  };
+
+  /** A drag from another browser tab carries an address, not a file. */
+  const addImageFromUrl = async (url: string) => {
+    try {
+      const res = await fetch(url);
+      const blob = await res.blob();
+      await addImageFiles([new File([blob], "dropped-image", { type: blob.type || "image/png" })]);
+    } catch {
+      setAttachMsg({ text: "Couldn't fetch that image — save it and drop the file instead.", error: true });
+    }
+  };
+
+  const handleCopyImage = async (dataUrl: string) => {
+    if (await copyImageToClipboard(dataUrl)) {
+      setImageCopied(true);
+      setTimeout(() => setImageCopied(false), 1400);
+    }
+  };
+
   const handleSave = () => {
+    // The files go to IndexedDB before anything else; the note keeps only
+    // their references.
+    videos.forEach((v) => void putVideo(v.id, v.blob));
     if (focusedRegion) {
       const next: Annotation[] = [
         ...annotations,
@@ -1391,6 +1723,10 @@ export default function Markbot() {
           locator: { tag: "region", classes: [], textExcerpt: "" },
           region: focusedRegion,
           comment,
+          ...(attachments.length > 0 && { images: attachments }),
+          ...(videos.length > 0 && {
+            videos: videos.map(({ id, name, type, size }) => ({ id, name, type, size })),
+          }),
           changes: [],
           createdAt: new Date().toISOString(),
           viewport: breakpoint,
@@ -1435,6 +1771,10 @@ export default function Markbot() {
         page,
         locator,
         comment,
+        ...(attachments.length > 0 && { images: attachments }),
+          ...(videos.length > 0 && {
+            videos: videos.map(({ id, name, type, size }) => ({ id, name, type, size })),
+          }),
         changes,
         ...(currentTag !== originalTag && { tagChange: { from: originalTag, to: currentTag } }),
         createdAt: new Date().toISOString(),
@@ -1456,6 +1796,7 @@ export default function Markbot() {
 
   const handleDelete = (id: string) => {
     setAnnotations((prev) => {
+      deleteVideos(prev.find((a) => a.id === id)?.videos?.map((v) => v.id) ?? []);
       const next = prev.filter((a) => a.id !== id);
       saveAnnotations(next);
       return next;
@@ -1463,6 +1804,7 @@ export default function Markbot() {
   };
 
   const handleClearAll = () => {
+    deleteVideos(annotations.flatMap((a) => a.videos?.map((v) => v.id) ?? []));
     setAnnotations([]);
     saveAnnotations([]);
     setCopiedOut(false);
@@ -1552,7 +1894,8 @@ export default function Markbot() {
   };
 
   const tagChanged = !!focusedEl && tagOf(focusedEl) !== originalTagRef.current;
-  const canSave = comment.trim().length > 0 || touchedProps.size > 0 || tagChanged;
+  const canSave =
+    comment.trim().length > 0 || attachments.length > 0 || videos.length > 0 || touchedProps.size > 0 || tagChanged;
 
   const existingNotes =
     focusedEl && pickedLocatorRef.current
@@ -1748,10 +2091,34 @@ export default function Markbot() {
                                 <em>
                                   element → &lt;{a.tagChange.to}&gt;
                                 </em>
-                              ) : (
+                              ) : a.images?.length || a.videos?.length ? null : (
                                 <em>type change only</em>
                               ))}
                           </div>
+                          {a.videos?.length ? (
+                            <div className="markbot__thumbs">
+                              {a.videos.map((v) => (
+                                <VideoThumb key={v.id} meta={v} />
+                              ))}
+                            </div>
+                          ) : null}
+                          {a.images?.length ? (
+                            <div className="markbot__thumbs">
+                              {a.images.map((src, i) => (
+                                <img
+                                  key={i}
+                                  className="markbot__thumb"
+                                  src={src}
+                                  alt={`Attached image ${i + 1}`}
+                                  title="Click to copy this image"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    void handleCopyImage(src);
+                                  }}
+                                />
+                              ))}
+                            </div>
+                          ) : null}
                         </div>
                       );
                     })
@@ -1956,7 +2323,31 @@ export default function Markbot() {
             }}
           />
           <div
-            className="markbot__popover"
+            className={`markbot__popover${dropActive ? " is-dropping" : ""}`}
+            onDragEnter={(e) => {
+              if (hasFiles(e)) setDropActive(true);
+            }}
+            onDragOver={(e) => {
+              if (!hasFiles(e)) return;
+              e.preventDefault();
+              e.dataTransfer.dropEffect = "copy";
+            }}
+            onDragLeave={(e) => {
+              // Only when the pointer leaves the panel itself, not when it
+              // crosses from one child to another inside it.
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropActive(false);
+            }}
+            onDrop={(e) => {
+              if (!hasFiles(e)) return;
+              e.preventDefault();
+              setDropActive(false);
+              if (e.dataTransfer.files.length > 0) {
+                void addImageFiles(e.dataTransfer.files);
+              } else {
+                const url = e.dataTransfer.getData("text/uri-list").split("\n")[0]?.trim();
+                if (url) void addImageFromUrl(url);
+              }
+            }}
             style={
               window.innerWidth <= DOCK_BELOW_PX
                 ? undefined
@@ -1982,9 +2373,30 @@ export default function Markbot() {
                           <em>
                             element → &lt;{note.tagChange.to}&gt;
                           </em>
-                        ) : (
+                        ) : note.images?.length || note.videos?.length ? null : (
                           <em>type change only</em>
                         ))}
+                      {note.videos?.length ? (
+                        <span className="markbot__thumbs">
+                          {note.videos.map((v) => (
+                            <VideoThumb key={v.id} meta={v} />
+                          ))}
+                        </span>
+                      ) : null}
+                      {note.images?.length ? (
+                        <span className="markbot__thumbs">
+                          {note.images.map((src, i) => (
+                            <img
+                              key={i}
+                              className="markbot__thumb"
+                              src={src}
+                              alt={`Attached image ${i + 1}`}
+                              title="Click to copy this image"
+                              onClick={() => void handleCopyImage(src)}
+                            />
+                          ))}
+                        </span>
+                      ) : null}
                     </span>
                     <button
                       type="button"
@@ -2005,6 +2417,16 @@ export default function Markbot() {
               value={comment}
               rows={2}
               onChange={(e) => setComment(e.target.value)}
+              onPaste={(e) => {
+                // A pasted screenshot attaches rather than being dropped on
+                // the floor; pasted text carries on as normal.
+                const files = Array.from(e.clipboardData.files).filter(
+                  (f) => f.type.startsWith("image/") || isVideoFile(f),
+                );
+                if (files.length === 0) return;
+                e.preventDefault();
+                void addImageFiles(files);
+              }}
               onKeyDown={(e) => {
                 // Cmd/Ctrl+Enter saves without reaching for the mouse — plain
                 // Enter stays a newline, since a note is often more than one
@@ -2015,6 +2437,78 @@ export default function Markbot() {
                 }
               }}
             />
+
+            {/* Images for this note: dropped on the panel, pasted into the box
+                above, or picked here. Small thumbnails with a remove button;
+                the drop highlight lives on the whole panel (.is-dropping). */}
+            <label className={`markbot__dropzone${dropActive ? " is-over" : ""}${attachments.length + videos.length ? " has-images" : ""}`}>
+              <input
+                type="file"
+                accept="image/*,video/*"
+                multiple
+                hidden
+                onChange={(e) => {
+                  if (e.target.files) void addImageFiles(e.target.files);
+                  e.target.value = "";
+                }}
+              />
+              {attachments.length + videos.length > 0 && (
+                <span className="markbot__thumbs markbot__thumbs--grid">
+                  {videos.map((v) => (
+                    <span className="markbot__thumb-wrap is-video" key={v.id}>
+                      <video className="markbot__thumb" src={`${v.url}#t=0.1`} muted preload="metadata" />
+                      <button
+                        type="button"
+                        className="markbot__thumb-remove"
+                        aria-label={`Remove ${v.name}`}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          URL.revokeObjectURL(v.url);
+                          setVideos((cur) => cur.filter((x) => x.id !== v.id));
+                          setAttachMsg(null);
+                        }}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                  {attachments.map((src, i) => (
+                    <span className="markbot__thumb-wrap" key={i}>
+                      <img className="markbot__thumb" src={src} alt={`Attached image ${i + 1}`} />
+                      <button
+                        type="button"
+                        className="markbot__thumb-remove"
+                        aria-label={`Remove image ${i + 1}`}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setAttachments((cur) => cur.filter((_, j) => j !== i));
+                          setAttachMsg(null);
+                        }}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </span>
+              )}
+              <span className="markbot__dropzone-text">
+                {dropActive
+                  ? "Release to attach"
+                  : attachments.length + videos.length === 0
+                    ? "Drop an image or video here, paste, or click to choose"
+                    : attachments.length + videos.length < MAX_IMAGES_PER_NOTE
+                      ? "Drop more, or click to add"
+                      : "File limit reached"}
+              </span>
+              {attachMsg && (
+                <span className={`markbot__attach-note${attachMsg.error ? " is-error" : ""}`}>
+                  {attachMsg.text}
+                </span>
+              )}
+              {imageCopied && <span className="markbot__attach-note">Copied to clipboard</span>}
+            </label>
 
             {/* Names the context this note is about to be filed under, and
                 lets that default be overridden either direction — a phone

@@ -922,3 +922,154 @@
     width: 100%;
   }
 }
+
+
+/* ---- Image attachments ------------------------------------------------- */
+
+/* Whole panel lights up while a file is dragged over it, so the target is the
+   panel and not some precise box inside it. */
+.markbot__popover.is-dropping {
+  outline: 2px dashed #3b82f6;
+  outline-offset: -2px;
+  background-color: #f5f9ff;
+}
+
+/* The drop target: full width of the panel, with room to land on. Becomes a
+   grid of larger thumbnails once something is attached, so there is plain
+   proof the image arrived. */
+.markbot__dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 96px;
+  margin: 0 0 10px;
+  padding: 12px;
+  border: 1.5px dashed #c4c4c8;
+  border-radius: 8px;
+  background: #fafafa;
+  font-size: 12px;
+  color: #6b7280;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 120ms ease-out, background-color 120ms ease-out;
+}
+
+.markbot__dropzone:hover {
+  border-color: #9ca3af;
+  color: #374151;
+}
+
+.markbot__dropzone.is-over {
+  border-color: #3b82f6;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.markbot__dropzone.has-images {
+  border-style: solid;
+  border-color: #d0d0d0;
+}
+
+.markbot__attach-note {
+  font-size: 12px;
+  color: #16a34a;
+}
+
+.markbot__attach-note.is-error {
+  color: #dc2626;
+}
+
+.markbot__thumb-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.markbot__thumbs {
+  position: relative;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.markbot__thumb {
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
+  border: 1px solid #d0d0d0;
+  border-radius: 5px;
+  cursor: copy;
+}
+
+.markbot__thumbs--grid {
+  justify-content: center;
+  gap: 8px;
+  margin-top: 0;
+}
+
+/* Larger inside the drop zone — the point is to see what you attached. */
+.markbot__dropzone .markbot__thumb {
+  width: 72px;
+  height: 72px;
+  cursor: default;
+}
+
+.markbot__thumb-remove {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: #1f2937;
+  color: #fff;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.markbot__thumb-remove:hover {
+  background: #e5484d;
+}
+
+/* A video tile: the first frame, with a play badge so it does not pass for a
+   still image. */
+.markbot__thumb-wrap.is-video::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  margin: -7px 0 0 -4px;
+  border-style: solid;
+  border-width: 7px 0 7px 12px;
+  border-color: transparent transparent transparent rgba(255, 255, 255, 0.95);
+  filter: drop-shadow(0 0 3px rgba(0, 0, 0, 0.6));
+  pointer-events: none;
+}
+
+.markbot__thumb-wrap.is-video .markbot__thumb {
+  background: #111;
+}
+
+.markbot__thumb--missing {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  color: #9ca3af;
+  text-align: center;
+  line-height: 1.2;
+}
+
+.markbot__existing li .markbot__thumbs,
+.markbot__existing li .markbot__thumb-wrap {
+  flex: none;
+}
