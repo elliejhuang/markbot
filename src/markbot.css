@@ -568,23 +568,40 @@
 
 /* Collapsed until asked for. Scale and the element/type controls open by
    default made the panel about a note look like a panel about type. */
-.markbot__disclose {
+.markbot__tweak {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   width: 100%;
-  margin-top: 8px;
-  padding: 7px;
-  border: 1px dashed #d4d4d8;
-  border-radius: 8px;
+  margin-top: 10px;
+  padding: 0;
+  border: none;
   background: none;
-  color: #52525b;
+  color: #18181b;
   font: inherit;
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
 }
 
-.markbot__disclose:hover {
-  border-color: #0099ff;
-  color: #0099ff;
+.markbot__caret {
+  flex-shrink: 0;
+  color: #b4b4ba;
+  transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1), color 150ms ease-out;
+}
+
+.markbot__tweak:hover .markbot__caret {
+  color: #8e8e95;
+}
+
+.markbot__tweak.is-on .markbot__caret {
+  transform: rotate(180deg);
+}
+
+.markbot__tweak:focus-visible {
+  outline: 2px solid #0099ff;
+  outline-offset: 3px;
+  border-radius: 999px;
 }
 
 .markbot__sliders {
@@ -660,17 +677,17 @@
   margin-top: 6px;
   padding: 8px;
   border: none;
-  border-radius: 8px;
+  border-radius: 999px;
   font: inherit;
   font-weight: 600;
   cursor: pointer;
-  background: #0099ff;
+  background: #1a1a1a;
   color: #fff;
   border: none;
 }
 
 .markbot__save:disabled {
-  background: #bcdff5;
+  background: #c4c4c8;
   cursor: not-allowed;
 }
 
@@ -709,7 +726,7 @@
   color: #18181b;
   background: #fff;
   border: 1px solid #d0d0d0;
-  border-radius: 6px;
+  border-radius: 999px;
   cursor: pointer;
 }
 
@@ -946,7 +963,7 @@
   box-sizing: border-box;
   width: 100%;
   min-height: 96px;
-  margin: 0 0 10px;
+  margin: 10px 0 0;
   padding: 12px;
   border: 1.5px dashed #c4c4c8;
   border-radius: 8px;

@@ -2438,6 +2438,36 @@ export default function Markbot() {
               }}
             />
 
+            {/* Names the context this note is about to be filed under, and
+                lets that default be overridden either direction — a phone
+                note that's actually a general layout bug, or (less often) a
+                web-width note that's genuinely specific to just Narrow or
+                just Wide. Phone defaults unchecked (see `applyAllSizes`'s own
+                comment); everything else defaults checked. */}
+            <label className="markbot__scope-toggle">
+              <input
+                type="checkbox"
+                checked={applyAllSizes}
+                onChange={(e) => setApplyAllSizes(e.target.checked)}
+              />
+              Applies to all sizes
+              <span className="markbot__scope-toggle-context">
+                — viewing {activeFrame ? activeFrame.label : "Web"}
+              </span>
+            </label>
+
+            {/* Directly under the box it belongs to, rather than below the
+                sliders — the note is the main thing here and the save was
+                previously separated from it by everything else in the panel. */}
+            <button
+              type="button"
+              className="markbot__save"
+              disabled={!canSave}
+              onClick={handleSave}
+            >
+              Save note
+            </button>
+
             {/* Images for this note: dropped on the panel, pasted into the box
                 above, or picked here. Small thumbnails with a remove button;
                 the drop highlight lives on the whole panel (.is-dropping). */}
@@ -2510,42 +2540,25 @@ export default function Markbot() {
               {imageCopied && <span className="markbot__attach-note">Copied to clipboard</span>}
             </label>
 
-            {/* Names the context this note is about to be filed under, and
-                lets that default be overridden either direction — a phone
-                note that's actually a general layout bug, or (less often) a
-                web-width note that's genuinely specific to just Narrow or
-                just Wide. Phone defaults unchecked (see `applyAllSizes`'s own
-                comment); everything else defaults checked. */}
-            <label className="markbot__scope-toggle">
-              <input
-                type="checkbox"
-                checked={applyAllSizes}
-                onChange={(e) => setApplyAllSizes(e.target.checked)}
-              />
-              Applies to all sizes
-              <span className="markbot__scope-toggle-context">
-                — viewing {activeFrame ? activeFrame.label : "Web"}
-              </span>
-            </label>
-
-            {/* Directly under the box it belongs to, rather than below the
-                sliders — the note is the main thing here and the save was
-                previously separated from it by everything else in the panel. */}
-            <button
-              type="button"
-              className="markbot__save"
-              disabled={!canSave}
-              onClick={handleSave}
-            >
-              Save note
-            </button>
-
             {/* Scale and the element/type controls both hide behind this one
                 toggle — most notes are just a comment, and showing every
                 control up front made the panel look like it was about type.
                 Neither applies to a drawn rectangle — there's no element
                 behind it to restyle. */}
-            {focusedEl && (showType ? (
+            {focusedEl && (
+              <button
+                type="button"
+                aria-expanded={showType}
+                className={`markbot__tweak${showType ? " is-on" : ""}`}
+                onClick={() => setShowType((v) => !v)}
+              >
+                <span>Tweak</span>
+                <svg className="markbot__caret" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                  <path d="M3 5.25 L7 9.25 L11 5.25" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+            )}
+            {focusedEl && showType && (
               <div className="markbot__sliders">
                 {/* Ungated by hasOwnText: the elements whose size is usually
                     wrong are photos and figures, which have no text of their
@@ -2654,15 +2667,7 @@ export default function Markbot() {
                   </>
                 )}
               </div>
-            ) : (
-              <button
-                type="button"
-                className="markbot__disclose"
-                onClick={() => setShowType(true)}
-              >
-                Tweak
-              </button>
-            ))}
+            )}
           </div>
         </>
       )}
