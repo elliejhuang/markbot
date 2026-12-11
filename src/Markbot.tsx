@@ -525,6 +525,52 @@ async function copyImageToClipboard(dataUrl: string): Promise<boolean> {
   }
 }
 
+/** Every attached image as one PNG, so a single clipboard write can carry them
+ *  alongside the brief text. One image goes through as-is; several are stacked
+ *  top to bottom, each with a numbered badge matching the "#n" the brief uses. */
+async function composeImageSheet(dataUrls: string[]): Promise<Blob | null> {
+  try {
+    const imgs = await Promise.all(
+      dataUrls.map(async (src) => {
+        const img = new Image();
+        img.src = src;
+        await img.decode();
+        return img;
+      }),
+    );
+    const width = Math.min(MAX_IMAGE_EDGE, Math.max(...imgs.map((i) => i.naturalWidth)));
+    const gap = imgs.length > 1 ? 16 : 0;
+    const heights = imgs.map((i) => Math.round(i.naturalHeight * Math.min(1, width / i.naturalWidth)));
+    const widths = imgs.map((i) => Math.round(i.naturalWidth * Math.min(1, width / i.naturalWidth)));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = heights.reduce((a, b) => a + b, 0) + gap * (imgs.length - 1);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    let y = 0;
+    imgs.forEach((img, i) => {
+      ctx.drawImage(img, 0, y, widths[i], heights[i]);
+      if (imgs.length > 1) {
+        ctx.fillStyle = "#1a1a1a";
+        ctx.beginPath();
+        ctx.arc(26, y + 26, 16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#fff";
+        ctx.font = "600 18px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(String(i + 1), 26, y + 27);
+      }
+      y += heights[i] + gap;
+    });
+    return await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/png"));
+  } catch {
+    return null;
+  }
+}
+
 function hasFiles(e: { dataTransfer: DataTransfer | null }): boolean {
   const types = Array.from(e.dataTransfer?.types ?? []);
   return types.includes("Files") || types.includes("text/uri-list");
@@ -712,9 +758,19 @@ function describeScope(a: Annotation): string | null {
   return a.allSizes ? `${label} (all sizes)` : `${label} only`;
 }
 
-function buildMarkdown(annotations: Annotation[]): string {
+/**
+ * `imagesInPaste` is whether the images will travel on the clipboard with this
+ * text. When they will, each note points at its numbered images; when the
+ * image write isn't possible the old wording stays, so the brief never claims
+ * something that isn't in the paste.
+ */
+function buildBrief(
+  annotations: Annotation[],
+  imagesInPaste: boolean,
+): { markdown: string; images: string[] } {
   const date = new Date().toISOString().slice(0, 10);
   const lines: string[] = [`# Studio notes — ${date}`, ""];
+  const images: string[] = [];
   groupByPage(annotations).forEach((list, page) => {
     lines.push(`## ${page}`);
     list.forEach((a) => {
@@ -736,7 +792,15 @@ function buildMarkdown(annotations: Annotation[]): string {
       }
       if (a.images?.length) {
         const n = a.images.length;
-        lines.push(`  Image${n > 1 ? "s" : ""}: ${n} attached to this note — pasted into the chat separately`);
+        if (imagesInPaste) {
+          const nums = a.images.map((src) => {
+            images.push(src);
+            return `#${images.length}`;
+          });
+          lines.push(`  Image${n > 1 ? "s" : ""}: ${nums.join(", ")} — attached to this paste`);
+        } else {
+          lines.push(`  Image${n > 1 ? "s" : ""}: ${n} attached to this note — pasted into the chat separately`);
+        }
       }
       // First, because re-casting the element is the change every other line
       // here is relative to.
@@ -749,7 +813,7 @@ function buildMarkdown(annotations: Annotation[]): string {
       lines.push("");
     });
   });
-  return lines.join("\n").trim() + "\n";
+  return { markdown: lines.join("\n").trim() + "\n", images };
 }
 
 export default function Markbot() {
@@ -1864,7 +1928,30 @@ export default function Markbot() {
   const handleCopyBrief = useCallback(async () => {
     if (copyTimeout.current) clearTimeout(copyTimeout.current);
     try {
-      await navigator.clipboard.writeText(buildMarkdown(annotations));
+      // Text and images in one clipboard item, so one paste carries both.
+      // Falls back to text alone (with the "pasted separately" wording) when
+      // the browser won't take an image alongside it.
+      let wrote = false;
+      const probe = buildBrief(annotations, true);
+      if (probe.images.length && typeof ClipboardItem !== "undefined") {
+        const sheet = await composeImageSheet(probe.images);
+        if (sheet) {
+          try {
+            await navigator.clipboard.write([
+              new ClipboardItem({
+                "text/plain": new Blob([probe.markdown], { type: "text/plain" }),
+                "image/png": sheet,
+              }),
+            ]);
+            wrote = true;
+          } catch {
+            /* fall through to text only */
+          }
+        }
+      }
+      if (!wrote) {
+        await navigator.clipboard.writeText(buildBrief(annotations, false).markdown);
+      }
       setCopyStatus("idle");
       setCopiedOut(true);
       setCopiedIds(new Set(annotations.map((a) => a.id)));
@@ -2082,7 +2169,7 @@ export default function Markbot() {
                           </button>
                           {/* Just the part Ellie typed — no locator, no Scope
                               line, no property-change list. Those stay in the
-                              exported brief (buildMarkdown) and the popover's
+                              exported brief (buildBrief) and the popover's
                               own history; this list is for a quick, human read
                               of the notes. */}
                           <div className="markbot__tray-item-comment">

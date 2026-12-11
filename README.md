@@ -39,6 +39,13 @@ element has direct text of its own.
 
 Paste that into Claude Code, Cursor, or whatever you use.
 
+Images attached to notes travel with it: **Copy brief** puts the text and the
+images on the clipboard together (the images stacked into one PNG, numbered to
+match the `#1`, `#2` in the brief), so one paste carries both. Whether the image
+lands depends on where you paste — an app that accepts pasted images will take
+it; a plain-text field gets the text only. Videos are too big for the clipboard
+and stay "shared separately".
+
 ## Install
 
 ### Script tag — any project, any framework
