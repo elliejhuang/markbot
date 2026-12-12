@@ -2845,8 +2845,11 @@ export default function Markbot() {
 
       {/* ---- Comment markers ---------------------------------------------
           Toggled by "C" (see the keydown effect above). One dot+line+label
-          per annotation on the current page whose element is still findable. */}
-      {showMarkers && markerLayout.length > 0 && (
+          per annotation on the current page whose element is still findable.
+          Hidden while a note panel is open (`focusedEl`/`focusedRegion`): past
+          notes' regions, dots and labels used to paint over the panel and
+          clutter what you're writing about. They come back on close. */}
+      {showMarkers && !focusedEl && !focusedRegion && markerLayout.length > 0 && (
         <div className="markbot__markers">
           <svg className="markbot__markers-svg">
             {markerLayout.map((m) => (

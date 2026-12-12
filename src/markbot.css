@@ -438,6 +438,7 @@
 
 .markbot__highlight {
   position: fixed;
+  z-index: 50;
   pointer-events: none;
   border: 2px solid #0099ff;
   background: rgba(0, 153, 255, 0.08);
@@ -447,6 +448,8 @@
 
 .markbot__popover {
   position: fixed;
+  /* Always the top layer: above the toolbar, markers and highlight boxes. */
+  z-index: 100;
   width: 280px;
   max-height: 80vh;
   overflow-y: auto;
