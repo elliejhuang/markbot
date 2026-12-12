@@ -1,6 +1,6 @@
 {
   "name": "markbot",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "A dev-only overlay for annotating a page in place and checking it at real breakpoints, then handing the result to an AI coding agent as Markdown.",
   "license": "MIT",
   "type": "module",
