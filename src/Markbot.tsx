@@ -256,63 +256,26 @@ type BreakpointId = (typeof BREAKPOINTS)[number]["id"];
  */
 type ThumbZoneMode = "off" | "one" | "two";
 const THUMBS_KEY = "markbot:thumbs";
-const THUMB_ZONE_OPTIONS: { id: ThumbZoneMode; label: string; title: string }[] = [
-  { id: "off", label: "Off", title: "Hide thumb zones" },
-  { id: "one", label: "One thumb", title: "Thumb zones for one hand (right thumb)" },
-  { id: "two", label: "Two thumbs", title: "Thumb zones for two hands" },
-];
+/** The order one button cycles through, and what each state is called. */
+const THUMB_ZONE_CYCLE: ThumbZoneMode[] = ["off", "one", "two"];
+const THUMB_ZONE_LABEL: Record<ThumbZoneMode, string> = {
+  off: "Thumb zones off",
+  one: "One thumb",
+  two: "Two thumbs",
+};
 
-/**
- * Pale tints, multiplied onto the page rather than laid over it: white turns
- * the tint, dark text stays dark, so the page underneath stays as legible as
- * a highlighter stroke instead of going hazy under a film.
- */
-const ZONE_TINTS = { comfort: "#bde8bb", stretch: "#fbe39c", risk: "#f6c4be" } as const;
-/** The same three at full strength, for the legend dots on the dark bar. */
-const ZONE_SWATCHES = { comfort: "#4fbf5a", stretch: "#f5c23a", risk: "#ec5a4f" } as const;
-
-/**
- * Where a thumb pivots: just off the bottom corner of the screen, roughly
- * where the joint sits when you hold the phone. Reach is an arc around this
- * point, so every zone is a ring centred on it, not a hand-drawn blob.
- */
-const PIVOT_RIGHT = { x: 400, y: 860 };
-const PIVOT_LEFT = { x: -10, y: 860 };
-
-/**
- * Ring radii, in screen points from the pivot. The corner right under the
- * joint is Risk too: the thumb has to fold back on itself to get there.
- * Edges are feathered over ~60pt because reach varies by hand; a crisp line
- * would claim a precision this doesn't have.
- */
-const R = 640;
-const RING = {
-  stretch: [60, 120, 540, 610],
-  comfort: [125, 195, 350, 420],
-} as const;
-
-function ringStops(color: string, [fadeInStart, fadeInEnd, fadeOutStart, fadeOutEnd]: readonly number[]) {
-  return (
-    <>
-      <stop offset={0} stopColor={color} stopOpacity={0} />
-      <stop offset={fadeInStart / R} stopColor={color} stopOpacity={0} />
-      <stop offset={fadeInEnd / R} stopColor={color} stopOpacity={1} />
-      <stop offset={fadeOutStart / R} stopColor={color} stopOpacity={1} />
-      <stop offset={fadeOutEnd / R} stopColor={color} stopOpacity={0} />
-      <stop offset={1} stopColor={color} stopOpacity={0} />
-    </>
-  );
-}
+/** Zone colours: the overlay fills and the legend dots on the frame bar. */
+const ZONE_COLORS = { risk: "#e5483f", stretch: "#fbbd2c", comfort: "#3a9b37" } as const;
 
 /**
  * Drawn in the phone's own 390×844 coordinates, inside the scaled stage, so it
- * scales with the preview. Risk is the base; Stretch, then Comfort, are rings
- * painted over it, so each band fades into the next one rather than into the
- * page. Both modes stay mounted and crossfade (see .markbot__thumbzones).
+ * scales with the preview. Painted back to front (red, then yellow, then green)
+ * inside one group whose opacity is applied once — overlapping translucent
+ * fills would otherwise stack into muddy oranges at every seam. Both modes stay
+ * mounted and crossfade (see .markbot__thumbzones).
  */
 function ThumbZones({ mode, visible }: { mode: Exclude<ThumbZoneMode, "off">; visible: boolean }) {
-  const pivots = mode === "one" ? [PIVOT_RIGHT] : [PIVOT_LEFT, PIVOT_RIGHT];
-  const id = (zone: string, i: number) => `markbot-tz-${mode}-${zone}-${i}`;
+  const { risk, stretch, comfort } = ZONE_COLORS;
   return (
     <svg
       className={`markbot__thumbzones${visible ? " is-on" : ""}`}
@@ -320,25 +283,33 @@ function ThumbZones({ mode, visible }: { mode: Exclude<ThumbZoneMode, "off">; vi
       preserveAspectRatio="none"
       aria-hidden="true"
     >
-      <defs>
-        {pivots.map((p, i) => (
-          <g key={i}>
-            <radialGradient id={id("stretch", i)} gradientUnits="userSpaceOnUse" cx={p.x} cy={p.y} r={R}>
-              {ringStops(ZONE_TINTS.stretch, RING.stretch)}
-            </radialGradient>
-            <radialGradient id={id("comfort", i)} gradientUnits="userSpaceOnUse" cx={p.x} cy={p.y} r={R}>
-              {ringStops(ZONE_TINTS.comfort, RING.comfort)}
-            </radialGradient>
-          </g>
-        ))}
-      </defs>
-      <rect width="390" height="844" fill={ZONE_TINTS.risk} />
-      {pivots.map((_, i) => (
-        <rect key={`s${i}`} width="390" height="844" fill={`url(#${id("stretch", i)})`} />
-      ))}
-      {pivots.map((_, i) => (
-        <rect key={`c${i}`} width="390" height="844" fill={`url(#${id("comfort", i)})`} />
-      ))}
+      <g opacity="0.3">
+        <rect width="390" height="844" fill={risk} />
+        {mode === "one" ? (
+          <>
+            <path
+              fill={stretch}
+              d="M390 150 C260 185 80 330 0 525 L0 735 C35 790 75 825 125 844 L335 844 C362 822 380 805 390 792 Z"
+            />
+            <path
+              fill={comfort}
+              d="M390 468 C300 476 140 530 52 628 C8 678 18 752 88 794 C170 838 300 818 355 770 C374 754 386 742 390 734 Z"
+            />
+          </>
+        ) : (
+          <>
+            <path fill={stretch} d="M0 285 C110 245 280 245 390 285 L390 844 L0 844 Z" />
+            <path
+              fill={comfort}
+              d="M0 430 C95 440 175 530 178 640 C180 735 135 805 70 844 L0 844 Z"
+            />
+            <path
+              fill={comfort}
+              d="M390 430 C295 440 215 530 212 640 C210 735 255 805 320 844 L390 844 Z"
+            />
+          </>
+        )}
+      </g>
     </svg>
   );
 }
@@ -928,7 +899,9 @@ export default function Markbot() {
       return "off";
     }
   });
-  const setThumbZones = (next: ThumbZoneMode) => {
+  /** One tap: off → one thumb → two thumbs → off. */
+  const cycleThumbZones = () => {
+    const next = THUMB_ZONE_CYCLE[(THUMB_ZONE_CYCLE.indexOf(thumbZones) + 1) % THUMB_ZONE_CYCLE.length];
     setThumbZonesState(next);
     try {
       localStorage.setItem(THUMBS_KEY, next);
@@ -1220,20 +1193,8 @@ export default function Markbot() {
     setModeIndicator(measureIndicator(modesGroupRef.current));
   }, [mode]);
 
-  // The thumb-zone switch gets the same sliding pill. Its row only exists
-  // while the phone preview is open, so re-measure when that changes too.
-  const thumbsGroupRef = useRef<HTMLDivElement>(null);
-  const [thumbsIndicator, setThumbsIndicator] = useState<{ left: number; width: number } | null>(null);
-
-  useLayoutEffect(() => {
-    setThumbsIndicator(measureIndicator(thumbsGroupRef.current));
-  }, [thumbZones, breakpoint]);
-
   useEffect(() => {
-    const onResize = () => {
-      setModeIndicator(measureIndicator(modesGroupRef.current));
-      setThumbsIndicator(measureIndicator(thumbsGroupRef.current));
-    };
+    const onResize = () => setModeIndicator(measureIndicator(modesGroupRef.current));
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
@@ -2422,50 +2383,6 @@ export default function Markbot() {
           </>
         )}
 
-        {/* Thumb zones belong to the phone, so the switch only exists while
-            the phone preview does. It gets its own row above the main one,
-            not a slot beside the phone toggle: the bar is anchored at its
-            bottom-right, so a row added above grows the bar upward and
-            nothing you were about to click shifts sideways when Tab opens
-            the preview. */}
-        {activeFrame?.id === "phone" && (
-          <>
-            <div className="markbot__bar-row markbot__bar-row--thumbs">
-              <span className="markbot__row-label">Thumb zones</span>
-              <div
-                className="markbot__modes"
-                ref={thumbsGroupRef}
-                role="group"
-                aria-label="Thumb zone overlay"
-              >
-                {thumbsIndicator && (
-                  <span
-                    className="markbot__seg-indicator"
-                    style={{
-                      transform: `translateX(${thumbsIndicator.left}px)`,
-                      width: thumbsIndicator.width,
-                    }}
-                    aria-hidden="true"
-                  />
-                )}
-                {THUMB_ZONE_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    className={`markbot__mode markbot__mode--sm${thumbZones === opt.id ? " is-active" : ""}`}
-                    aria-pressed={thumbZones === opt.id}
-                    title={opt.title}
-                    onClick={() => setThumbZones(opt.id)}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <span className="markbot__bar-divider--h" aria-hidden="true" />
-          </>
-        )}
-
         <div className="markbot__bar-row markbot__bar-row--main">
           {/* The grip. Dragging is on a handle rather than the whole bar because
               every other thing in here is a control — a drag started on a
@@ -2506,6 +2423,53 @@ export default function Markbot() {
               Tab
             </span>
           </button>
+
+          {/* Thumb zones belong to the phone, so the button only exists while
+              the phone preview does. One button, not a segmented control: a
+              tap steps through off → one thumb → two thumbs. The glyph shows
+              the state (nothing, one arc, two arcs) and the hover hint names
+              it, so you never have to guess what the next tap will do. */}
+          {activeFrame?.id === "phone" && (
+            <button
+              type="button"
+              className={`markbot__thumb-toggle${thumbZones !== "off" ? " is-active" : ""}`}
+              onClick={cycleThumbZones}
+              aria-label={`${THUMB_ZONE_LABEL[thumbZones]}. Click to change.`}
+            >
+              <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+                {/* A thumb coming in from the edge of the button, the way one
+                    comes in from the edge of the phone: the base runs off the
+                    circle and is cropped by it. One for one hand, a mirrored
+                    pair for two; outline-only when zones are off, tinted
+                    when on. */}
+                {(thumbZones === "two"
+                  ? ["translate(10.5 8.5) rotate(25) scale(0.8)", "translate(21.5 8.5) rotate(-25) scale(0.8)"]
+                  : ["translate(14.5 6.5) rotate(-26)"]
+                ).map((transform) => (
+                  <g key={transform} transform={transform} opacity={thumbZones === "off" ? 0.6 : 1}>
+                    <path
+                      d="M-5.4 32 L-5 7 C-5 1 -3 -3.4 0.2 -3.4 C3.4 -3.4 5.2 1 5.4 7 L6 32 Z"
+                      stroke="currentColor"
+                      strokeWidth="2.4"
+                      strokeLinejoin="round"
+                      fill="currentColor"
+                      fillOpacity={thumbZones === "off" ? 0 : 0.28}
+                    />
+                    <path
+                      d="M-2.7 8V3.4a2.7 2.7 0 0 1 5.4 0V8"
+                      stroke="currentColor"
+                      strokeWidth="1.7"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </g>
+                ))}
+              </svg>
+              <span className="markbot__hint" aria-hidden="true">
+                {THUMB_ZONE_LABEL[thumbZones]}
+              </span>
+            </button>
+          )}
 
           <span className="markbot__bar-divider" aria-hidden="true" />
 
@@ -2594,7 +2558,7 @@ export default function Markbot() {
               >
                 {(["comfort", "stretch", "risk"] as const).map((zone) => (
                   <span key={zone} className="markbot__legend-item">
-                    <i style={{ background: ZONE_SWATCHES[zone] }} />
+                    <i style={{ background: ZONE_COLORS[zone] }} />
                     {zone[0].toUpperCase() + zone.slice(1)}
                   </span>
                 ))}
