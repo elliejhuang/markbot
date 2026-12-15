@@ -20,6 +20,13 @@ be looking at a thin desktop layout and calling it mobile. The framed document
 genuinely reports `innerWidth: 390` and lays out accordingly. Widths that don't
 fit the real window scale down, with the scale shown in the label.
 
+**Thumb zones** — while the phone preview is open (Tab, or the phone button),
+the toolbar grows a row to lay a pale overlay over the screen: **One thumb**
+(right hand) or **Two thumbs**, with Comfort in green, Stretch in yellow and
+Risk in red. It shows where a design's controls fall relative to reach. The
+overlay ignores the pointer, so the page underneath stays clickable and
+annotatable, and your choice is remembered between visits.
+
 **Annotate** — an element picker. Click anything to attach a note. Notes
 accumulate per element rather than replacing each other, and each one is
 separately deletable. Type sliders (font-size, weight, letter-spacing,

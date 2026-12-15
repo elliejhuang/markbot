@@ -436,6 +436,48 @@
   display: block;
 }
 
+/* ---- Thumb zones ---------------------------------------------------------
+   The stage is the positioning box, so the overlay lands exactly on the
+   phone screen and scales with it. Never a hit target: clicks, hovers and
+   the Annotate picker all go straight through to the page underneath. */
+.markbot__frame-stage {
+  position: relative;
+}
+
+.markbot__thumbzones {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.markbot__thumbzones-labels text {
+  font: 600 13px/1 ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: 0.01em;
+  fill: rgba(0, 0, 0, 0.42);
+}
+
+/* The row the thumb-zone switch sits in: a quiet label, then the same
+   segmented control as View/Annotate at a slightly smaller size. */
+.markbot__bar-row--thumbs {
+  justify-content: flex-end;
+  padding-left: 8px;
+}
+
+.markbot__row-label {
+  margin-right: auto;
+  color: #71717a;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.markbot__mode--sm {
+  padding: 4px 11px;
+  font-size: 12px;
+}
+
 .markbot__highlight {
   position: fixed;
   z-index: 50;

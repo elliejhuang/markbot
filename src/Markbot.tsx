@@ -246,6 +246,90 @@ const BREAKPOINTS = [
 type BreakpointId = (typeof BREAKPOINTS)[number]["id"];
 
 /**
+ * Thumb-zone overlay for the phone preview: where a thumb reaches with ease
+ * (Comfort), with effort (Stretch), or barely at all (Risk). The shapes follow
+ * the familiar "Designing for Thumbs" diagram rather than any one study's
+ * measurements, so read them as a rough guide, not a hit map.
+ *
+ * "one" is a right-handed thumb coming in from the bottom-right edge;
+ * "two" is both thumbs holding the lower sides.
+ */
+type ThumbZoneMode = "off" | "one" | "two";
+const THUMBS_KEY = "markbot:thumbs";
+const THUMB_ZONE_OPTIONS: { id: ThumbZoneMode; label: string; title: string }[] = [
+  { id: "off", label: "Off", title: "Hide thumb zones" },
+  { id: "one", label: "One thumb", title: "Thumb zones for one hand (right thumb)" },
+  { id: "two", label: "Two thumbs", title: "Thumb zones for two hands" },
+];
+
+/**
+ * Drawn in the phone's own 390×844 coordinates, inside the scaled stage, so it
+ * scales with the preview. Painted back to front (red, then yellow, then green)
+ * inside one group whose opacity is applied once — overlapping translucent
+ * fills would otherwise stack into muddy oranges at every seam.
+ */
+function ThumbZones({ mode }: { mode: Exclude<ThumbZoneMode, "off"> }) {
+  const red = "#e5483f";
+  const yellow = "#fbbd2c";
+  const green = "#3a9b37";
+  return (
+    <svg
+      className="markbot__thumbzones"
+      viewBox="0 0 390 844"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      <g opacity="0.3">
+        <rect width="390" height="844" fill={red} />
+        {mode === "one" ? (
+          <>
+            <path
+              fill={yellow}
+              d="M390 150 C260 185 80 330 0 525 L0 735 C35 790 75 825 125 844 L335 844 C362 822 380 805 390 792 Z"
+            />
+            <path
+              fill={green}
+              d="M390 468 C300 476 140 530 52 628 C8 678 18 752 88 794 C170 838 300 818 355 770 C374 754 386 742 390 734 Z"
+            />
+          </>
+        ) : (
+          <>
+            <path fill={yellow} d="M0 285 C110 245 280 245 390 285 L390 844 L0 844 Z" />
+            <path
+              fill={green}
+              d="M0 430 C95 440 175 530 178 640 C180 735 135 805 70 844 L0 844 Z"
+            />
+            <path
+              fill={green}
+              d="M390 430 C295 440 215 530 212 640 C210 735 255 805 320 844 L390 844 Z"
+            />
+          </>
+        )}
+      </g>
+      {/* Labels hug the screen edges, where pages tend to have margin, so
+          they don't sit on top of the content being checked. */}
+      <g className="markbot__thumbzones-labels">
+        {mode === "one" ? (
+          <>
+            <text x="14" y="122">Risk</text>
+            <text x="376" y="300" textAnchor="end">Stretch</text>
+            <text x="376" y="600" textAnchor="end">Comfort</text>
+          </>
+        ) : (
+          <>
+            <text x="14" y="122">Risk</text>
+            <text x="14" y="350">Stretch</text>
+            <text x="376" y="350" textAnchor="end">Stretch</text>
+            <text x="14" y="560">Comfort</text>
+            <text x="376" y="560" textAnchor="end">Comfort</text>
+          </>
+        )}
+      </g>
+    </svg>
+  );
+}
+
+/**
  * Just the fields the highlight box and popover positioning read. A DOMRect
  * from inside the framed preview gets rebuilt into one of these — scaled and
  * offset into the outer page's coordinates — so a real DOMRect isn't required.
@@ -820,6 +904,24 @@ function buildBrief(
 export default function Markbot() {
   const [mode, setMode] = useState<"view" | "annotate">("view");
   const [breakpoint, setBreakpoint] = useState<BreakpointId | null>(null);
+  /** Remembered across reloads, like the bar's position: if you were checking
+   *  reach last time, Tab back into the phone and the zones are still there. */
+  const [thumbZones, setThumbZonesState] = useState<ThumbZoneMode>(() => {
+    try {
+      const saved = localStorage.getItem(THUMBS_KEY);
+      return saved === "one" || saved === "two" ? saved : "off";
+    } catch {
+      return "off";
+    }
+  });
+  const setThumbZones = (next: ThumbZoneMode) => {
+    setThumbZonesState(next);
+    try {
+      localStorage.setItem(THUMBS_KEY, next);
+    } catch {
+      // Private mode or storage full — it just won't be remembered.
+    }
+  };
   const [hoverRect, setHoverRect] = useState<Rect | null>(null);
   const [focusedEl, setFocusedEl] = useState<HTMLElement | null>(null);
   const [focusedRect, setFocusedRect] = useState<Rect | null>(null);
@@ -1104,8 +1206,20 @@ export default function Markbot() {
     setModeIndicator(measureIndicator(modesGroupRef.current));
   }, [mode]);
 
+  // The thumb-zone switch gets the same sliding pill. Its row only exists
+  // while the phone preview is open, so re-measure when that changes too.
+  const thumbsGroupRef = useRef<HTMLDivElement>(null);
+  const [thumbsIndicator, setThumbsIndicator] = useState<{ left: number; width: number } | null>(null);
+
+  useLayoutEffect(() => {
+    setThumbsIndicator(measureIndicator(thumbsGroupRef.current));
+  }, [thumbZones, breakpoint]);
+
   useEffect(() => {
-    const onResize = () => setModeIndicator(measureIndicator(modesGroupRef.current));
+    const onResize = () => {
+      setModeIndicator(measureIndicator(modesGroupRef.current));
+      setThumbsIndicator(measureIndicator(thumbsGroupRef.current));
+    };
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
@@ -2294,6 +2408,50 @@ export default function Markbot() {
           </>
         )}
 
+        {/* Thumb zones belong to the phone, so the switch only exists while
+            the phone preview does. It gets its own row above the main one,
+            not a slot beside the phone toggle: the bar is anchored at its
+            bottom-right, so a row added above grows the bar upward and
+            nothing you were about to click shifts sideways when Tab opens
+            the preview. */}
+        {activeFrame?.id === "phone" && (
+          <>
+            <div className="markbot__bar-row markbot__bar-row--thumbs">
+              <span className="markbot__row-label">Thumb zones</span>
+              <div
+                className="markbot__modes"
+                ref={thumbsGroupRef}
+                role="group"
+                aria-label="Thumb zone overlay"
+              >
+                {thumbsIndicator && (
+                  <span
+                    className="markbot__seg-indicator"
+                    style={{
+                      transform: `translateX(${thumbsIndicator.left}px)`,
+                      width: thumbsIndicator.width,
+                    }}
+                    aria-hidden="true"
+                  />
+                )}
+                {THUMB_ZONE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className={`markbot__mode markbot__mode--sm${thumbZones === opt.id ? " is-active" : ""}`}
+                    aria-pressed={thumbZones === opt.id}
+                    title={opt.title}
+                    onClick={() => setThumbZones(opt.id)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <span className="markbot__bar-divider--h" aria-hidden="true" />
+          </>
+        )}
+
         <div className="markbot__bar-row markbot__bar-row--main">
           {/* The grip. Dragging is on a handle rather than the whole bar because
               every other thing in here is a control — a drag started on a
@@ -2445,6 +2603,10 @@ export default function Markbot() {
                 // them.
                 onLoad={() => setFrameLoadTick((n) => n + 1)}
               />
+              {/* Over the iframe, inside the scaled stage, so it scales with
+                  the phone. pointer-events: none in the CSS keeps the page
+                  under it clickable and pickable in Annotate. */}
+              {activeFrame.id === "phone" && thumbZones !== "off" && <ThumbZones mode={thumbZones} />}
             </div>
           </div>
         </div>
