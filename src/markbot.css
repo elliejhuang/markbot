@@ -531,9 +531,7 @@
     transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-/* The glyph fills the whole button and is cropped to its circle, so the thumb
-   appears to come in from the edge. Cropping the svg, not the button, keeps
-   the hover hint free to sit outside. */
+/* The glyph fills the whole button. */
 .markbot__thumb-toggle svg {
   width: 32px;
   height: 32px;

@@ -2427,8 +2427,8 @@ export default function Markbot() {
           {/* Thumb zones belong to the phone, so the button only exists while
               the phone preview does. One button, not a segmented control: a
               tap steps through off → one thumb → two thumbs. The glyph shows
-              the state (nothing, one arc, two arcs) and the hover hint names
-              it, so you never have to guess what the next tap will do. */}
+              the state (one print, two prints, dimmed when off) and the hover
+              hint names it, so you never have to guess what the next tap will do. */}
           {activeFrame?.id === "phone" && (
             <button
               type="button"
@@ -2437,31 +2437,26 @@ export default function Markbot() {
               aria-label={`${THUMB_ZONE_LABEL[thumbZones]}. Click to change.`}
             >
               <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
-                {/* A thumb coming in from the edge of the button, the way one
-                    comes in from the edge of the phone: the base runs off the
-                    circle and is cropped by it. One for one hand, a mirrored
-                    pair for two; outline-only when zones are off, tinted
-                    when on. */}
+                {/* A thumbprint: nested ridges with uneven legs, so it reads as
+                    a print and not a rainbow. One print for one hand, a
+                    smaller pair for two; dimmed when zones are off. */}
                 {(thumbZones === "two"
-                  ? ["translate(10.5 8.5) rotate(25) scale(0.8)", "translate(21.5 8.5) rotate(-25) scale(0.8)"]
-                  : ["translate(14.5 6.5) rotate(-26)"]
+                  ? ["translate(-1.4 6.1) scale(0.64)", "translate(12.4 6.1) scale(0.64)"]
+                  : ["translate(0 0)"]
                 ).map((transform) => (
-                  <g key={transform} transform={transform} opacity={thumbZones === "off" ? 0.6 : 1}>
-                    <path
-                      d="M-5.4 32 L-5 7 C-5 1 -3 -3.4 0.2 -3.4 C3.4 -3.4 5.2 1 5.4 7 L6 32 Z"
-                      stroke="currentColor"
-                      strokeWidth="2.4"
-                      strokeLinejoin="round"
-                      fill="currentColor"
-                      fillOpacity={thumbZones === "off" ? 0 : 0.28}
-                    />
-                    <path
-                      d="M-2.7 8V3.4a2.7 2.7 0 0 1 5.4 0V8"
-                      stroke="currentColor"
-                      strokeWidth="1.7"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
+                  <g
+                    key={transform}
+                    transform={transform}
+                    opacity={thumbZones === "off" ? 0.55 : 1}
+                    stroke="currentColor"
+                    strokeWidth={thumbZones === "two" ? 3 : 1.8}
+                    strokeLinecap="round"
+                  >
+                    <path d="M7 23V15a9 9 0 0 1 18 0v2" />
+                    {/* The middle ridges clog when the pair is drawn at half size. */}
+                    {thumbZones !== "two" && <path d="M10 25.5V15a6 6 0 0 1 12 0v7" />}
+                    <path d="M13 27V15a3 3 0 0 1 6 0v9" />
+                    {thumbZones !== "two" && <path d="M16 18v10" />}
                   </g>
                 ))}
               </svg>
