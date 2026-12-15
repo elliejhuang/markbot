@@ -2,6 +2,25 @@
   "name": "markbot",
   "version": "0.2.1",
   "description": "A dev-only overlay for annotating a page in place and checking it at real breakpoints, then handing the result to an AI coding agent as Markdown.",
+  "keywords": [
+    "annotation",
+    "overlay",
+    "design-review",
+    "feedback",
+    "claude-code",
+    "ai-agent",
+    "dev-tools",
+    "react",
+    "breakpoints"
+  ],
+  "homepage": "https://github.com/elliejhuang/markbot#readme",
+  "bugs": {
+    "url": "https://github.com/elliejhuang/markbot/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/elliejhuang/markbot.git"
+  },
   "license": "MIT",
   "type": "module",
   "files": [
@@ -18,10 +37,14 @@
     "./auto": "./dist/markbot.js",
     "./dist/markbot.js": "./dist/markbot.js"
   },
+  "sideEffects": [
+    "./dist/markbot.js"
+  ],
   "scripts": {
     "build": "vite build && vite build --config vite.react.config.ts",
     "dev": "vite build --watch",
-    "demo": "vite --config vite.demo.config.ts"
+    "demo": "vite --config vite.demo.config.ts",
+    "prepublishOnly": "npm run build"
   },
   "devDependencies": {
     "@types/react": "^19.0.0",
